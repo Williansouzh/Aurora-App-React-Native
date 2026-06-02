@@ -5,7 +5,7 @@ import { useColorScheme } from '@/components/useColorScheme';
 interface Props {
   title: string;
   onPress: () => void;
-  variant?: 'primary' | 'outline' | 'ghost';
+  variant?: 'primary' | 'default' | 'outline' | 'ghost' | 'destructive';
   loading?: boolean;
   disabled?: boolean;
   fullWidth?: boolean;
@@ -24,7 +24,8 @@ export function Button({ title, onPress, variant = 'primary', loading, disabled,
       style={({ pressed }) => [
         styles.base,
         fullWidth && styles.fullWidth,
-        variant === 'primary' && { backgroundColor: C.primary },
+        (variant === 'primary' || variant === 'default') && { backgroundColor: C.primary },
+        variant === 'destructive' && { backgroundColor: C.error },
         variant === 'outline' && { backgroundColor: 'transparent', borderWidth: 1, borderColor: C.primary },
         variant === 'ghost' && { backgroundColor: 'transparent' },
         (pressed || isDisabled) && { opacity: 0.65 },
@@ -36,7 +37,7 @@ export function Button({ title, onPress, variant = 'primary', loading, disabled,
         <Text
           style={[
             styles.label,
-            variant === 'primary' && { color: '#fff' },
+            (variant === 'primary' || variant === 'default' || variant === 'destructive') && { color: '#fff' },
             variant === 'outline' && { color: C.primary },
             variant === 'ghost' && { color: C.primary },
           ]}
@@ -52,7 +53,7 @@ const styles = StyleSheet.create({
   base: {
     paddingVertical: 14,
     paddingHorizontal: 24,
-    borderRadius: 12,
+    borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
     minHeight: 50,
@@ -60,3 +61,5 @@ const styles = StyleSheet.create({
   fullWidth: { width: '100%' },
   label: { fontSize: 16, fontWeight: '600' },
 });
+
+export const AppButton = Button;

@@ -18,8 +18,10 @@ export function Card({ style, children, ...props }: ViewProps) {
 
 const styles = StyleSheet.create({
   card: {
-    borderRadius: 16,
+    borderRadius: 10,
     borderWidth: 1,
     padding: 16,
   },
 });
+
+export const AppCard = Card;

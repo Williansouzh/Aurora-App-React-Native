@@ -13,6 +13,10 @@ export interface User {
   userId: string;
   name: string;
   email: string;
+  isEmailConfirmed?: boolean;
+  isMfaEnabled?: boolean;
+  role?: 'User' | 'Admin';
+  status?: 'Active' | 'Suspended';
 }
 
 // ─── Today / Daily Tasks ────────────────────────────────────────────────────
@@ -33,17 +37,34 @@ export interface DailyTask {
 }
 
 // ─── Habits ─────────────────────────────────────────────────────────────────
-export type HabitFrequency = 'Daily' | 'Weekly' | 'Custom';
+export type HabitArea =
+  | 'Saúde'
+  | 'Mente'
+  | 'Finanças'
+  | 'Relacionamentos'
+  | 'Carreira'
+  | 'Espiritualidade'
+  | 'Lazer'
+  | 'Aprendizado'
+  | 'Outro';
+export type HabitDifficulty = 'Fácil' | 'Médio' | 'Difícil';
+export type HabitFrequency = 'daily' | 'weekly';
 export type HabitStatus = 'Active' | 'Paused';
 
 export interface Habit {
   id: string;
   name: string;
   description?: string;
-  frequency: HabitFrequency;
-  targetDays?: number[];
+  area: HabitArea;
+  frequencyType: HabitFrequency;
+  difficulty: HabitDifficulty;
+  timesPerWeek?: number;
   color?: string;
   status: HabitStatus;
+  currentStreak?: number;
+  longestStreak?: number;
+  completionRate?: number;
+  checkedInToday?: boolean;
   createdAt: string;
 }
 
@@ -77,7 +98,7 @@ export interface Goal {
 }
 
 // ─── Diary ──────────────────────────────────────────────────────────────────
-export type Mood = 'Great' | 'Good' | 'Neutral' | 'Bad' | 'Terrible';
+export type Mood = 1 | 2 | 3 | 4 | 5;
 
 export interface DiaryEntry {
   id: string;
@@ -87,6 +108,113 @@ export interface DiaryEntry {
   tags?: string[];
   createdAt: string;
   updatedAt: string;
+}
+
+// ─── Weekly Planning ────────────────────────────────────────────────────────
+export interface WeeklyPlanning {
+  id: string;
+  weekStart: string;
+  goals: string[];
+  intentions?: string;
+  theme?: string;
+  review?: string;
+  score?: number;
+  closedAt?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+// ─── Finance ─────────────────────────────────────────────────────────────────
+export type TransactionType = 'Income' | 'Expense';
+export type TransactionStatus = 1 | 2 | 3 | 4;
+export type AccountType = 1 | 2 | 3 | 4 | 5;
+
+export interface Transaction {
+  id: string;
+  description: string;
+  amount: number;
+  type: TransactionType | 1 | 2;
+  status?: TransactionStatus;
+  date: string;
+  accountId: string;
+  categoryId: string;
+  notes?: string;
+  createdAt: string;
+}
+
+export interface Account {
+  id: string;
+  name: string;
+  type: string | AccountType;
+  initialBalance: number;
+  balance: number;
+  color?: string;
+}
+
+export interface Category {
+  id: string;
+  name: string;
+  type: TransactionType | 'Both' | 1 | 2;
+  color?: string;
+  icon?: string;
+}
+
+export interface MonthlySummary {
+  totalIncome: number;
+  totalExpenses: number;
+  balance: number;
+  month: number;
+  year: number;
+}
+
+// ─── Dashboard / Home ───────────────────────────────────────────────────────
+export interface HomeDashboard {
+  xp?: number;
+  level?: number;
+  xpToNextLevel?: number;
+  levelProgress?: number;
+  today?: {
+    total?: number;
+    completed?: number;
+    pending?: DailyTask[];
+  };
+  habits?: {
+    total?: number;
+    checked?: number;
+    items?: Habit[];
+  };
+  moodAverage?: number;
+  recentMoods?: Mood[];
+}
+
+export interface UpcomingDue {
+  id: string;
+  description: string;
+  amount: number;
+  dueDate?: string;
+  date?: string;
+  status?: string | number;
+}
+
+export interface CategoryExpense {
+  categoryId?: string;
+  categoryName?: string;
+  name?: string;
+  amount: number;
+  color?: string;
+}
+
+export interface CashFlowPoint {
+  month?: number;
+  label?: string;
+  income: number;
+  expenses: number;
+}
+
+export interface FinancingSummary {
+  totalOutstanding?: number;
+  nextPaymentAmount?: number;
+  activeCount?: number;
 }
 
 // ─── API Envelope ────────────────────────────────────────────────────────────

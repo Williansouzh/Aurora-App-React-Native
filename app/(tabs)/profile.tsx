@@ -3,7 +3,6 @@ import {
   Alert,
   Modal,
   Pressable,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
@@ -12,11 +11,13 @@ import {
 } from 'react-native';
 import { useMutation } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { ScreenContainer } from '@/components/ui/ScreenContainer';
 import { useAuthStore } from '@/stores/authStore';
 import { api, getApiErrorMessage } from '@/lib/api';
 
@@ -24,6 +25,7 @@ export default function ProfileScreen() {
   const scheme = useColorScheme();
   const C = Colors[scheme];
   const { user, logout, updateUser } = useAuthStore();
+  const router = useRouter();
 
   const [showEditModal, setShowEditModal] = useState(false);
   const [showPasswordModal, setShowPasswordModal] = useState(false);
@@ -86,7 +88,7 @@ export default function ProfileScreen() {
     .toUpperCase();
 
   return (
-    <SafeAreaView style={[styles.flex, { backgroundColor: C.background }]}>
+    <ScreenContainer>
       <ScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
         {/* Header */}
         <View style={[styles.header, { borderBottomColor: C.border }]}>
@@ -106,6 +108,15 @@ export default function ProfileScreen() {
         <View style={styles.section}>
           <Text style={[styles.sectionTitle, { color: C.textSecondary }]}>CONTA</Text>
           <Card style={styles.menuCard}>
+            <TouchableOpacity
+              style={[styles.menuItem, { borderBottomColor: C.border }]}
+              onPress={() => router.push('/admin')}
+            >
+              <Ionicons name="shield-checkmark-outline" size={20} color={C.warning} />
+              <Text style={[styles.menuLabel, { color: C.text }]}>Painel Admin</Text>
+              <Ionicons name="chevron-forward" size={18} color={C.textSecondary} />
+            </TouchableOpacity>
+
             <TouchableOpacity
               style={[styles.menuItem, { borderBottomColor: C.border }]}
               onPress={() => {
@@ -190,12 +201,11 @@ export default function ProfileScreen() {
           />
         </View>
       </Modal>
-    </SafeAreaView>
+    </ScreenContainer>
   );
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1 },
   container: { flexGrow: 1 },
   header: {
     paddingHorizontal: 20,

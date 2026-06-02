@@ -75,7 +75,9 @@ export const useAuthStore = create<AuthState>((set) => ({
     const json = await res.json();
     if (!json.success) {
       const firstError =
-        json.message ?? Object.values(json.errors ?? {})?.[0]?.[0] ?? 'Erro no cadastro';
+        json.message ??
+        (Object.values(json.errors ?? {}) as string[][])[0]?.[0] ??
+        'Erro no cadastro';
       throw new Error(firstError);
     }
 

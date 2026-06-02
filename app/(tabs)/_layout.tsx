@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
 
@@ -12,6 +13,7 @@ function icon(focused: boolean, active: IconName, inactive: IconName): IconName 
 export default function TabLayout() {
   const scheme = useColorScheme();
   const C = Colors[scheme];
+  const insets = useSafeAreaInsets();
 
   return (
     <Tabs
@@ -21,20 +23,30 @@ export default function TabLayout() {
           backgroundColor: C.surface,
           borderTopColor: C.border,
           borderTopWidth: 1,
-          height: 60,
-          paddingBottom: 8,
+          height: 60 + insets.bottom,
+          paddingBottom: insets.bottom + 6,
+          paddingTop: 6,
         },
         tabBarActiveTintColor: C.primary,
         tabBarInactiveTintColor: C.tabIconDefault,
-        tabBarLabelStyle: { fontSize: 11, fontWeight: '500' },
+        tabBarLabelStyle: { fontSize: 10, fontWeight: '500' },
       }}
     >
       <Tabs.Screen
         name="index"
         options={{
+          title: 'Home',
+          tabBarIcon: ({ focused, color }) => (
+            <Ionicons name={icon(focused, 'home', 'home-outline')} size={22} color={color} />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="today"
+        options={{
           title: 'Hoje',
           tabBarIcon: ({ focused, color }) => (
-            <Ionicons name={icon(focused, 'today', 'today-outline')} size={24} color={color} />
+            <Ionicons name={icon(focused, 'checkbox', 'checkbox-outline')} size={22} color={color} />
           ),
         }}
       />
@@ -43,7 +55,7 @@ export default function TabLayout() {
         options={{
           title: 'Hábitos',
           tabBarIcon: ({ focused, color }) => (
-            <Ionicons name={icon(focused, 'repeat', 'repeat-outline')} size={24} color={color} />
+            <Ionicons name={icon(focused, 'repeat', 'repeat-outline')} size={22} color={color} />
           ),
         }}
       />
@@ -52,29 +64,22 @@ export default function TabLayout() {
         options={{
           title: 'Metas',
           tabBarIcon: ({ focused, color }) => (
-            <Ionicons name={icon(focused, 'flag', 'flag-outline')} size={24} color={color} />
+            <Ionicons name={icon(focused, 'flag', 'flag-outline')} size={22} color={color} />
           ),
         }}
       />
       <Tabs.Screen
-        name="diary"
+        name="more"
         options={{
-          title: 'Diário',
+          title: 'Mais',
           tabBarIcon: ({ focused, color }) => (
-            <Ionicons name={icon(focused, 'journal', 'journal-outline')} size={24} color={color} />
+            <Ionicons name={icon(focused, 'menu', 'menu-outline')} size={22} color={color} />
           ),
         }}
       />
-      <Tabs.Screen
-        name="profile"
-        options={{
-          title: 'Perfil',
-          tabBarIcon: ({ focused, color }) => (
-            <Ionicons name={icon(focused, 'person', 'person-outline')} size={24} color={color} />
-          ),
-        }}
-      />
-      {/* Esconde a tab "two" herdada do template */}
+      <Tabs.Screen name="finance" options={{ href: null }} />
+      <Tabs.Screen name="diary" options={{ href: null }} />
+      <Tabs.Screen name="profile" options={{ href: null }} />
       <Tabs.Screen name="two" options={{ href: null }} />
     </Tabs>
   );

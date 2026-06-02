@@ -45,3 +45,5 @@ const styles = StyleSheet.create({
   },
   error: { fontSize: 12 },
 });
+
+export const AppInput = Input;
