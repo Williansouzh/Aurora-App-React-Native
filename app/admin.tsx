@@ -1,37 +1,44 @@
-import { useState } from 'react';
-import {
-  Alert,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
-import { Ionicons } from '@expo/vector-icons';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
 import { Card } from '@/components/ui/Card';
 import { ScreenContainer } from '@/components/ui/ScreenContainer';
 import { LoadingScreen } from '@/components/ui/LoadingScreen';
 import { api } from '@/lib/api';
-import { API_BASE_URL } from '@/lib/config';
+import { asArray, asObject } from '@/lib/response';
+import type { AccessSnapshot, AdminUser, ModuleAccessMode } from '@/types';
 
-async function fetchStats() {
-  const [habits, goals, diary, accounts] = await Promise.allSettled([
-    api.get('/api/habits'),
-    api.get('/api/goals'),
-    api.get('/api/diary?pageSize=1'),
-    api.get('/api/accounts'),
-  ]);
+const ACCESS_COLOR: Record<ModuleAccessMode, string> = {
+  Allowed: '#10B981',
+  Denied: '#EF4444',
+  Readonly: '#F59E0B',
+  BetaOnly: '#8B5CF6',
+  UpgradeRequired: '#6366F1',
+};
 
-  return {
-    habits: habits.status === 'fulfilled' ? (habits.value.data.data?.length ?? 0) : '—',
-    goals: goals.status === 'fulfilled' ? (goals.value.data.data?.length ?? 0) : '—',
-    accounts: accounts.status === 'fulfilled' ? (accounts.value.data.data?.length ?? 0) : '—',
-    apiUrl: API_BASE_URL,
-  };
+const ACCESS_LABEL: Record<ModuleAccessMode, string> = {
+  Allowed: 'Liberado',
+  Denied: 'Bloqueado',
+  Readonly: 'Leitura',
+  BetaOnly: 'Beta',
+  UpgradeRequired: 'Upgrade',
+};
+
+async function fetchSnapshot(): Promise<AccessSnapshot | null> {
+  const res = await api.get('/api/access/me');
+  return asObject<AccessSnapshot>(res.data.data);
+}
+
+async function fetchUsers(): Promise<AdminUser[]> {
+  try {
+    const res = await api.get('/api/admin/users');
+    return asArray<AdminUser>(res.data.data, ['users']);
+  } catch {
+    return [];
+  }
 }
 
 export default function AdminScreen() {
@@ -39,162 +46,107 @@ export default function AdminScreen() {
   const C = Colors[scheme];
   const router = useRouter();
 
-  const { data: stats, isLoading, refetch } = useQuery({
-    queryKey: ['admin-stats'],
-    queryFn: fetchStats,
-  });
-
-  const [pingResult, setPingResult] = useState<string | null>(null);
-
-  const handlePing = async () => {
-    setPingResult('Testando...');
-    try {
-      const start = Date.now();
-      await api.get('/api/auth/me');
-      setPingResult(`✓ Online — ${Date.now() - start}ms`);
-    } catch (e: any) {
-      if (e?.response?.status === 401) {
-        setPingResult('✓ API respondendo (401 esperado)');
-      } else {
-        setPingResult(`✗ Erro: ${e?.message}`);
-      }
-    }
-  };
+  const { data: snapshot, isLoading } = useQuery({ queryKey: ['access-snapshot'], queryFn: fetchSnapshot });
+  const { data: users = [] } = useQuery({ queryKey: ['admin-users'], queryFn: fetchUsers });
 
   if (isLoading) return <LoadingScreen />;
 
   return (
     <ScreenContainer withTabBar={false}>
-      {/* Header */}
       <View style={[styles.header, { borderBottomColor: C.border }]}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+        <TouchableOpacity onPress={() => router.back()} style={styles.iconBtn}>
           <Ionicons name="arrow-back" size={24} color={C.text} />
         </TouchableOpacity>
-        <Text style={[styles.headerTitle, { color: C.text }]}>Painel Admin</Text>
-        <TouchableOpacity onPress={() => refetch()} style={styles.backBtn}>
-          <Ionicons name="refresh" size={22} color={C.primary} />
-        </TouchableOpacity>
+        <Text style={[styles.title, { color: C.text }]}>Controle de Acesso</Text>
+        <View style={styles.iconBtn} />
       </View>
 
-      <ScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
-        {/* API Info */}
-        <Text style={[styles.sectionTitle, { color: C.textSecondary }]}>SERVIDOR</Text>
-        <Card style={{ gap: 12 }}>
-          <View style={styles.row}>
-            <Ionicons name="server-outline" size={18} color={C.primary} />
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.rowLabel, { color: C.textSecondary }]}>URL da API</Text>
-              <Text style={[styles.rowValue, { color: C.text }]}>{stats?.apiUrl}</Text>
-            </View>
-          </View>
-
-          <TouchableOpacity
-            onPress={handlePing}
-            style={[styles.pingBtn, { backgroundColor: C.primary + '22', borderColor: C.primary }]}
-          >
-            <Ionicons name="pulse" size={16} color={C.primary} />
-            <Text style={[styles.pingLabel, { color: C.primary }]}>Testar conexão</Text>
-          </TouchableOpacity>
-
-          {pingResult && (
-            <Text style={[styles.pingResult, {
-              color: pingResult.startsWith('✓') ? C.success : C.error,
-            }]}>
-              {pingResult}
-            </Text>
-          )}
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        <Card style={[styles.planCard, { backgroundColor: C.primary, borderColor: C.primary }]}>
+          <Text style={styles.planLabel}>Plano atual</Text>
+          <Text style={styles.planValue}>{snapshot?.planName ?? snapshot?.planKey ?? '—'}</Text>
+          <Text style={styles.planMeta}>Papel: {snapshot?.role ?? '—'}</Text>
         </Card>
 
-        {/* Stats */}
-        <Text style={[styles.sectionTitle, { color: C.textSecondary }]}>ESTATÍSTICAS DO USUÁRIO</Text>
-        <View style={styles.statsGrid}>
-          {[
-            { label: 'Hábitos', value: stats?.habits, icon: 'repeat-outline' as const, color: C.accent },
-            { label: 'Metas', value: stats?.goals, icon: 'flag-outline' as const, color: C.warning },
-            { label: 'Contas', value: stats?.accounts, icon: 'wallet-outline' as const, color: C.success },
-          ].map((s) => (
-            <Card key={s.label} style={styles.statCard}>
-              <Ionicons name={s.icon} size={24} color={s.color} />
-              <Text style={[styles.statValue, { color: C.text }]}>{String(s.value)}</Text>
-              <Text style={[styles.statLabel, { color: C.textSecondary }]}>{s.label}</Text>
+        <Text style={[styles.sectionTitle, { color: C.textSecondary }]}>MÓDULOS</Text>
+        {snapshot?.modules?.length ? (
+          snapshot.modules.map((m) => (
+            <Card key={m.key} style={styles.moduleRow}>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.moduleName, { color: C.text }]}>{m.productName ?? m.name ?? m.key}</Text>
+                <Text style={[styles.moduleMeta, { color: C.textSecondary }]}>
+                  {m.key}
+                  {m.releaseStage ? ` · ${m.releaseStage}` : ''}
+                </Text>
+              </View>
+              <Badge label={ACCESS_LABEL[m.access] ?? m.access} color={ACCESS_COLOR[m.access] ?? C.textSecondary} />
             </Card>
-          ))}
-        </View>
+          ))
+        ) : (
+          <Card>
+            <Text style={{ color: C.textSecondary }}>Snapshot de acesso indisponível (/api/access/me).</Text>
+          </Card>
+        )}
 
-        {/* Actions */}
-        <Text style={[styles.sectionTitle, { color: C.textSecondary }]}>AÇÕES</Text>
-        <Card style={{ gap: 0, padding: 0, overflow: 'hidden' }}>
-          {[
-            {
-              label: 'Limpar cache de queries',
-              icon: 'trash-bin-outline' as const,
-              color: C.warning,
-              onPress: () => Alert.alert('Cache limpo', 'O cache local foi invalidado.'),
-            },
-            {
-              label: 'Verificar endpoints',
-              icon: 'code-slash-outline' as const,
-              color: C.accent,
-              onPress: () => Alert.alert('Endpoints', `Base URL:\n${API_BASE_URL}\n\n/api/auth/me\n/api/today\n/api/habits\n/api/goals\n/api/diary\n/api/transactions\n/api/accounts\n/api/categories`),
-            },
-          ].map((action, i, arr) => (
-            <TouchableOpacity
-              key={action.label}
-              onPress={action.onPress}
-              style={[
-                styles.actionRow,
-                { borderBottomColor: C.border, borderBottomWidth: i < arr.length - 1 ? 1 : 0 },
-              ]}
-            >
-              <Ionicons name={action.icon} size={20} color={action.color} />
-              <Text style={[styles.actionLabel, { color: C.text }]}>{action.label}</Text>
-              <Ionicons name="chevron-forward" size={16} color={C.textSecondary} />
-            </TouchableOpacity>
-          ))}
-        </Card>
-
-        <View style={{ height: 32 }} />
+        {users.length ? (
+          <>
+            <Text style={[styles.sectionTitle, { color: C.textSecondary }]}>USUÁRIOS ({users.length})</Text>
+            {users.map((u) => (
+              <Card key={u.id} style={styles.userRow}>
+                <View style={[styles.avatar, { backgroundColor: `${C.primary}18` }]}>
+                  <Text style={[styles.avatarText, { color: C.primary }]}>{u.name?.[0]?.toUpperCase() ?? '?'}</Text>
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.moduleName, { color: C.text }]}>{u.name}</Text>
+                  <Text style={[styles.moduleMeta, { color: C.textSecondary }]} numberOfLines={1}>
+                    {u.email}
+                    {u.planName ? ` · ${u.planName}` : ''}
+                  </Text>
+                </View>
+                {u.status ? (
+                  <Badge label={u.status} color={u.status === 'Active' ? C.success : C.warning} />
+                ) : null}
+              </Card>
+            ))}
+          </>
+        ) : null}
+        <View style={{ height: 24 }} />
       </ScrollView>
     </ScreenContainer>
   );
 }
 
+function Badge({ label, color }: { label: string; color: string }) {
+  return (
+    <View style={[styles.badge, { backgroundColor: `${color}22` }]}>
+      <Text style={[styles.badgeText, { color }]}>{label}</Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   header: {
-    flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 14,
     borderBottomWidth: 1,
-  },
-  backBtn: { padding: 4 },
-  headerTitle: { flex: 1, fontSize: 20, fontWeight: '700', marginLeft: 12 },
-  container: { padding: 16, gap: 8 },
-  sectionTitle: { fontSize: 12, fontWeight: '700', letterSpacing: 0.5, marginTop: 16, marginBottom: 8 },
-  row: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
-  rowLabel: { fontSize: 12 },
-  rowValue: { fontSize: 13, fontWeight: '500', marginTop: 2 },
-  pingBtn: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-    borderRadius: 10,
-    borderWidth: 1,
+    justifyContent: 'space-between',
+    paddingHorizontal: 12,
+    paddingVertical: 14,
   },
-  pingLabel: { fontSize: 14, fontWeight: '600' },
-  pingResult: { fontSize: 13, fontWeight: '500' },
-  statsGrid: { flexDirection: 'row', gap: 10 },
-  statCard: { flex: 1, alignItems: 'center', gap: 6, padding: 16 },
-  statValue: { fontSize: 24, fontWeight: '800' },
-  statLabel: { fontSize: 12, fontWeight: '500' },
-  actionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-    paddingHorizontal: 16,
-    paddingVertical: 16,
-  },
-  actionLabel: { flex: 1, fontSize: 15 },
+  badge: { alignSelf: 'flex-start', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
+  badgeText: { fontSize: 12, fontWeight: '800' },
+  iconBtn: { alignItems: 'center', height: 40, justifyContent: 'center', width: 40 },
+  title: { fontSize: 18, fontWeight: '800' },
+  content: { gap: 10, padding: 16 },
+  planCard: { gap: 4, marginBottom: 6 },
+  planLabel: { color: 'rgba(255,255,255,0.8)', fontSize: 13, fontWeight: '800' },
+  planValue: { color: '#fff', fontSize: 24, fontWeight: '900' },
+  planMeta: { color: 'rgba(255,255,255,0.85)', fontSize: 13, fontWeight: '600' },
+  sectionTitle: { fontSize: 12, fontWeight: '800', letterSpacing: 0.5, marginTop: 10 },
+  moduleRow: { alignItems: 'center', flexDirection: 'row', gap: 12 },
+  moduleName: { fontSize: 15, fontWeight: '800' },
+  moduleMeta: { fontSize: 12, marginTop: 2 },
+  userRow: { alignItems: 'center', flexDirection: 'row', gap: 12 },
+  avatar: { alignItems: 'center', borderRadius: 999, height: 40, justifyContent: 'center', width: 40 },
+  avatarText: { fontSize: 16, fontWeight: '900' },
 });

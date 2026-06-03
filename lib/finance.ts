@@ -1,11 +1,12 @@
 import type { AccountType, TransactionStatus, TransactionType } from '@/types';
+import { formatShortLocalDate } from './date';
 
 export function formatCurrency(value: number) {
   return value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 }
 
 export function formatShortDate(iso: string) {
-  return new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' });
+  return formatShortLocalDate(iso.split('T')[0] ?? iso);
 }
 
 export function normalizeTransactionType(type: TransactionType | 1 | 2): TransactionType {

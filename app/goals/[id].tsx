@@ -9,9 +9,11 @@ import { Card } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Input } from '@/components/ui/Input';
 import { LoadingScreen } from '@/components/ui/LoadingScreen';
+import { useToast } from '@/components/ui/ToastProvider';
 import Colors from '@/constants/Colors';
 import { useColorScheme } from '@/components/useColorScheme';
 import { api, getApiErrorMessage } from '@/lib/api';
+import { asObject } from '@/lib/response';
 import type { Goal, GoalStatus, Milestone } from '@/types';
 import { GOAL_STATUS_COLOR, GOAL_STATUS_LABEL } from '@/components/goals/constants';
 import { ProgressSheet } from '@/components/goals/ProgressSheet';
@@ -23,7 +25,9 @@ type Row =
 
 async function fetchGoal(id: string): Promise<Goal> {
   const res = await api.get(`/api/goals/${id}`);
-  return res.data.data;
+  const goal = asObject<Goal>(res.data.data, ['goal']);
+  if (!goal) throw new Error('Meta inválida');
+  return goal;
 }
 
 export default function GoalDetailScreen() {
@@ -31,6 +35,7 @@ export default function GoalDetailScreen() {
   const goalId = Array.isArray(id) ? id[0] : id;
   const scheme = useColorScheme();
   const C = Colors[scheme];
+  const showToast = useToast();
   const qc = useQueryClient();
   const listPadding = useListPadding();
   const [milestoneTitle, setMilestoneTitle] = useState('');
@@ -52,14 +57,18 @@ export default function GoalDetailScreen() {
     onSuccess: () => {
       invalidate();
       setProgressVisible(false);
+      showToast('Progresso atualizado', 'success');
     },
-    onError: (e) => Alert.alert('Erro', getApiErrorMessage(e)),
+    onError: (e) => showToast(getApiErrorMessage(e), 'error'),
   });
 
   const statusMutation = useMutation({
     mutationFn: (status: GoalStatus) => api.patch(`/api/goals/${goalId}/status`, { status }),
-    onSuccess: invalidate,
-    onError: (e) => Alert.alert('Erro', getApiErrorMessage(e)),
+    onSuccess: () => {
+      invalidate();
+      showToast('Status da meta atualizado', 'success');
+    },
+    onError: (e) => showToast(getApiErrorMessage(e), 'error'),
   });
 
   const addMilestoneMutation = useMutation({
@@ -67,33 +76,44 @@ export default function GoalDetailScreen() {
     onSuccess: () => {
       setMilestoneTitle('');
       invalidate();
+      showToast('Milestone adicionada', 'success');
     },
-    onError: (e) => Alert.alert('Erro', getApiErrorMessage(e)),
+    onError: (e) => showToast(getApiErrorMessage(e), 'error'),
   });
 
   const completeMilestoneMutation = useMutation({
     mutationFn: (milestoneId: string) =>
       api.patch(`/api/goals/${goalId}/milestones/${milestoneId}/complete`),
-    onSuccess: invalidate,
-    onError: (e) => Alert.alert('Erro', getApiErrorMessage(e)),
+    onSuccess: () => {
+      invalidate();
+      showToast('Milestone concluída', 'success');
+    },
+    onError: (e) => showToast(getApiErrorMessage(e), 'error'),
   });
 
   const reopenMilestoneMutation = useMutation({
     mutationFn: (milestoneId: string) =>
       api.patch(`/api/goals/${goalId}/milestones/${milestoneId}/reopen`),
-    onSuccess: invalidate,
-    onError: (e) => Alert.alert('Erro', getApiErrorMessage(e)),
+    onSuccess: () => {
+      invalidate();
+      showToast('Milestone reaberta', 'success');
+    },
+    onError: (e) => showToast(getApiErrorMessage(e), 'error'),
   });
 
   const submitProgress = (progress: number) => {
     if (Number.isNaN(progress) || progress < 0 || progress > 100) {
-      return Alert.alert('', 'Valor entre 0 e 100');
+      showToast('Valor entre 0 e 100', 'info');
+      return;
     }
     progressMutation.mutate(progress);
   };
 
   const addMilestone = () => {
-    if (!milestoneTitle.trim()) return Alert.alert('', 'Informe o milestone');
+    if (!milestoneTitle.trim()) {
+      showToast('Informe o milestone', 'info');
+      return;
+    }
     addMilestoneMutation.mutate();
   };
 
@@ -203,7 +223,6 @@ export default function GoalDetailScreen() {
           return (
             <TouchableOpacity
               onPress={() => toggleMilestone(item.milestone)}
-              onLongPress={() => Alert.alert('Milestone', 'A exclusão de milestones não está no contrato da API mobile.')}
             >
               <Card style={styles.milestoneCard}>
                 <View

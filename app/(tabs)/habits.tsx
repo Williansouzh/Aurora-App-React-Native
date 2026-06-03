@@ -5,15 +5,17 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ScreenContainer, useListPadding } from '@/components/ui/ScreenContainer';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { LoadingScreen } from '@/components/ui/LoadingScreen';
+import { useToast } from '@/components/ui/ToastProvider';
 import Colors from '@/constants/Colors';
 import { useColorScheme } from '@/components/useColorScheme';
 import { api, getApiErrorMessage } from '@/lib/api';
+import { formatLocalDate } from '@/lib/date';
 import { asArray } from '@/lib/response';
 import type { Habit } from '@/types';
 import { HabitCard } from '@/components/habits/HabitCard';
 import { HabitFormSheet, type HabitFormValues } from '@/components/habits/HabitFormSheet';
 
-const today = new Date().toISOString().split('T')[0];
+const today = formatLocalDate(new Date());
 
 type HabitFilter = 'active' | 'paused' | 'all';
 
@@ -34,6 +36,7 @@ async function fetchHabits(filter: HabitFilter): Promise<Habit[]> {
 export default function HabitsScreen() {
   const scheme = useColorScheme();
   const C = Colors[scheme];
+  const showToast = useToast();
   const qc = useQueryClient();
   const listPadding = useListPadding();
   const [filter, setFilter] = useState<HabitFilter>('active');
@@ -52,8 +55,11 @@ export default function HabitsScreen() {
 
   const checkInMutation = useMutation({
     mutationFn: (id: string) => api.post(`/api/habits/${id}/check-in`, { date: today }),
-    onSuccess: invalidate,
-    onError: (e) => Alert.alert('Erro', getApiErrorMessage(e)),
+    onSuccess: () => {
+      invalidate();
+      showToast('Check-in registrado', 'success');
+    },
+    onError: (e) => showToast(getApiErrorMessage(e), 'error'),
   });
 
   const createMutation = useMutation({
@@ -61,8 +67,9 @@ export default function HabitsScreen() {
     onSuccess: () => {
       invalidate();
       closeSheet();
+      showToast('Hábito criado', 'success');
     },
-    onError: (e) => Alert.alert('Erro', getApiErrorMessage(e)),
+    onError: (e) => showToast(getApiErrorMessage(e), 'error'),
   });
 
   const updateMutation = useMutation({
@@ -71,26 +78,36 @@ export default function HabitsScreen() {
     onSuccess: () => {
       invalidate();
       closeSheet();
+      showToast('Hábito atualizado', 'success');
     },
-    onError: (e) => Alert.alert('Erro', getApiErrorMessage(e)),
+    onError: (e) => showToast(getApiErrorMessage(e), 'error'),
   });
 
   const pauseMutation = useMutation({
     mutationFn: (id: string) => api.patch(`/api/habits/${id}/pause`),
-    onSuccess: invalidate,
-    onError: (e) => Alert.alert('Erro', getApiErrorMessage(e)),
+    onSuccess: () => {
+      invalidate();
+      showToast('Hábito pausado', 'success');
+    },
+    onError: (e) => showToast(getApiErrorMessage(e), 'error'),
   });
 
   const resumeMutation = useMutation({
     mutationFn: (id: string) => api.patch(`/api/habits/${id}/resume`),
-    onSuccess: invalidate,
-    onError: (e) => Alert.alert('Erro', getApiErrorMessage(e)),
+    onSuccess: () => {
+      invalidate();
+      showToast('Hábito retomado', 'success');
+    },
+    onError: (e) => showToast(getApiErrorMessage(e), 'error'),
   });
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => api.delete(`/api/habits/${id}`),
-    onSuccess: invalidate,
-    onError: (e) => Alert.alert('Erro', getApiErrorMessage(e)),
+    onSuccess: () => {
+      invalidate();
+      showToast('Hábito removido', 'success');
+    },
+    onError: (e) => showToast(getApiErrorMessage(e), 'error'),
   });
 
   const openCreate = () => {
@@ -109,7 +126,10 @@ export default function HabitsScreen() {
   };
 
   const submitHabit = (values: HabitFormValues) => {
-    if (!values.name.trim()) return Alert.alert('', 'Informe o nome do hábito');
+    if (!values.name.trim()) {
+      showToast('Informe o nome do hábito', 'info');
+      return;
+    }
     if (editingHabit) updateMutation.mutate({ id: editingHabit.id, values });
     else createMutation.mutate(values);
   };

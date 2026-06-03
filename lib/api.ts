@@ -1,4 +1,5 @@
 import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
+import { Platform } from 'react-native';
 import { API_BASE_URL } from './config';
 import { storage, TOKEN_KEYS } from './storage';
 
@@ -27,16 +28,38 @@ function isTokenExpiringSoon(token: string): boolean {
 
 // Fila de requests aguardando o refresh
 let isRefreshing = false;
-let waitingQueue: ((token: string) => void)[] = [];
+let waitingQueue: Array<{
+  resolve: (token: string) => void;
+  reject: (error: unknown) => void;
+}> = [];
+
+function resolveWaitingQueue(token: string) {
+  waitingQueue.forEach(({ resolve }) => resolve(token));
+  waitingQueue = [];
+}
+
+function rejectWaitingQueue(error: unknown) {
+  waitingQueue.forEach(({ reject }) => reject(error));
+  waitingQueue = [];
+}
 
 async function performRefresh(): Promise<string> {
   const refreshToken = await storage.get(TOKEN_KEYS.REFRESH);
-  if (!refreshToken) throw new Error('No refresh token');
+
+  // No web o refresh token é um cookie HttpOnly gerenciado pelo browser, então
+  // não existe no SecureStore — withCredentials garante o envio. No native,
+  // reenviamos manualmente o token capturado no login via header Cookie.
+  if (!refreshToken && Platform.OS !== 'web') {
+    throw new Error('No refresh token');
+  }
 
   const res = await axios.post(
     `${API_BASE_URL}/api/auth/refresh`,
     {},
-    { headers: { Cookie: `aurora.refresh=${refreshToken}` } },
+    {
+      withCredentials: true,
+      headers: refreshToken ? { Cookie: `aurora.refresh=${refreshToken}` } : undefined,
+    },
   );
 
   const newToken: string = res.data.data.accessToken;
@@ -52,27 +75,30 @@ async function performRefresh(): Promise<string> {
   return newToken;
 }
 
-async function getValidToken(): Promise<string | null> {
-  const token = await storage.get(TOKEN_KEYS.ACCESS);
-  if (!token) return null;
-  if (!isTokenExpiringSoon(token)) return token;
-
+async function refreshAccessToken(): Promise<string> {
   if (isRefreshing) {
-    return new Promise<string>((resolve) => waitingQueue.push(resolve));
+    return new Promise<string>((resolve, reject) => waitingQueue.push({ resolve, reject }));
   }
 
   isRefreshing = true;
   try {
     const newToken = await performRefresh();
-    waitingQueue.forEach((cb) => cb(newToken));
+    resolveWaitingQueue(newToken);
     return newToken;
-  } catch {
+  } catch (error) {
+    rejectWaitingQueue(error);
     onAuthFailure?.();
-    return null;
+    throw error;
   } finally {
     isRefreshing = false;
-    waitingQueue = [];
   }
+}
+
+async function getValidToken(): Promise<string | null> {
+  const token = await storage.get(TOKEN_KEYS.ACCESS);
+  if (!token) return null;
+  if (!isTokenExpiringSoon(token)) return token;
+  return refreshAccessToken();
 }
 
 // ─── Instância Axios ─────────────────────────────────────────────────────────
@@ -80,6 +106,7 @@ export const api = axios.create({
   baseURL: API_BASE_URL,
   headers: { 'Content-Type': 'application/json' },
   timeout: 10000,
+  withCredentials: true, // necessário p/ cookie de refresh HttpOnly no web
 });
 
 api.interceptors.request.use(async (config: InternalAxiosRequestConfig) => {
@@ -96,26 +123,44 @@ api.interceptors.response.use(
     if (error.response?.status === 401 && !original._retry) {
       original._retry = true;
       try {
-        const newToken = await performRefresh();
+        const newToken = await refreshAccessToken();
         original.headers.Authorization = `Bearer ${newToken}`;
         return api(original);
       } catch {
-        onAuthFailure?.();
+        return Promise.reject(error);
       }
     }
     return Promise.reject(error);
   },
 );
 
+// Extrai a melhor mensagem de um corpo de erro da API.
+// Prioriza erros por campo (FluentValidation) sobre a mensagem genérica
+// ("Validation failed"), que não diz ao usuário o que corrigir.
+export function pickApiMessage(data: unknown): string | undefined {
+  if (!data || typeof data !== 'object') return undefined;
+  const body = data as { message?: string; errors?: Record<string, string[]> };
+
+  if (body.errors && typeof body.errors === 'object') {
+    const messages = Object.values(body.errors)
+      .flat()
+      .filter((m): m is string => typeof m === 'string' && m.length > 0);
+    if (messages.length) return messages.join('\n');
+  }
+
+  const generic = body.message?.trim().toLowerCase();
+  if (body.message && generic !== 'validation failed') return body.message;
+  return body.message;
+}
+
 // ─── Helper para extrair mensagem de erro ────────────────────────────────────
 export function getApiErrorMessage(error: unknown): string {
   if (axios.isAxiosError(error)) {
-    const data = error.response?.data;
-    if (data?.message) return data.message;
-    if (data?.errors) {
-      const first = Object.values(data.errors as Record<string, string[]>)[0];
-      return first?.[0] ?? 'Erro desconhecido';
-    }
+    const fromBody = pickApiMessage(error.response?.data);
+    if (fromBody) return fromBody;
+  }
+  if (error instanceof Error && error.message) {
+    return error.message;
   }
   return 'Erro de conexão';
 }

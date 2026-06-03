@@ -8,13 +8,14 @@ import { PRIORITY_COLOR, PRIORITY_LABEL } from './constants';
 
 interface Props {
   task: DailyTask;
-  onToggle: (task: DailyTask) => void;
+  onToggle?: (task: DailyTask) => void;
   onEdit?: (task: DailyTask) => void;
   onDelete: (task: DailyTask) => void;
   overdue?: boolean;
+  hideToggle?: boolean;
 }
 
-export function TaskItem({ task, onToggle, onEdit, onDelete, overdue }: Props) {
+export function TaskItem({ task, onToggle, onEdit, onDelete, overdue, hideToggle }: Props) {
   const scheme = useColorScheme();
   const C = Colors[scheme];
   const completed = task.status === 'Completed';
@@ -22,18 +23,20 @@ export function TaskItem({ task, onToggle, onEdit, onDelete, overdue }: Props) {
   return (
     <Card style={[styles.card, overdue && styles.overdueCard]}>
       <View style={styles.row}>
-        <TouchableOpacity
-          onPress={() => onToggle(task)}
-          style={[
-            styles.checkbox,
-            {
-              borderColor: completed ? C.success : overdue ? '#F59E0B' : C.border,
-              backgroundColor: completed ? C.success : 'transparent',
-            },
-          ]}
-        >
-          {completed ? <Ionicons name="checkmark" size={14} color="#fff" /> : null}
-        </TouchableOpacity>
+        {hideToggle ? null : (
+          <TouchableOpacity
+            onPress={() => onToggle?.(task)}
+            style={[
+              styles.checkbox,
+              {
+                borderColor: completed ? C.success : overdue ? '#F59E0B' : C.border,
+                backgroundColor: completed ? C.success : 'transparent',
+              },
+            ]}
+          >
+            {completed ? <Ionicons name="checkmark" size={14} color="#fff" /> : null}
+          </TouchableOpacity>
+        )}
 
         <TouchableOpacity disabled={!onEdit} onPress={() => onEdit?.(task)} style={styles.copy}>
           <Text

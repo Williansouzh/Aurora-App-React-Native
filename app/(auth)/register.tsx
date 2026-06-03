@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import {
-  Alert,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -17,13 +16,14 @@ import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
+import { useToast } from '@/components/ui/ToastProvider';
 import { useAuthStore } from '@/stores/authStore';
 
 const schema = z
   .object({
-    name: z.string().min(2, 'Nome deve ter pelo menos 2 caracteres'),
+    name: z.string().min(2, 'Nome deve ter pelo menos 2 caracteres').max(120, 'Nome muito longo'),
     email: z.string().email('E-mail inválido'),
-    password: z.string().min(6, 'Senha deve ter pelo menos 6 caracteres'),
+    password: z.string().min(10, 'Senha deve ter pelo menos 10 caracteres'),
     confirmPassword: z.string(),
   })
   .refine((d) => d.password === d.confirmPassword, {
@@ -36,6 +36,7 @@ type FormData = z.infer<typeof schema>;
 export default function RegisterScreen() {
   const scheme = useColorScheme();
   const C = Colors[scheme];
+  const showToast = useToast();
   const register = useAuthStore((s) => s.register);
   const [loading, setLoading] = useState(false);
 
@@ -50,7 +51,7 @@ export default function RegisterScreen() {
     try {
       await register(data.name, data.email, data.password);
     } catch (e: any) {
-      Alert.alert('Erro', e.message ?? 'Não foi possível criar conta');
+      showToast(e.message ?? 'Não foi possível criar conta', 'error');
     } finally {
       setLoading(false);
     }
@@ -111,8 +112,8 @@ export default function RegisterScreen() {
             name="password"
             render={({ field: { onChange, value } }) => (
               <Input
-                label="Senha"
-                placeholder="••••••••"
+                label="Senha (mín. 10 caracteres)"
+                placeholder="••••••••••"
                 value={value}
                 onChangeText={onChange}
                 secureTextEntry

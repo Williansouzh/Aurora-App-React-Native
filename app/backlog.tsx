@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { LoadingScreen } from '@/components/ui/LoadingScreen';
+import { useToast } from '@/components/ui/ToastProvider';
 import Colors from '@/constants/Colors';
 import { useColorScheme } from '@/components/useColorScheme';
 import { api, getApiErrorMessage } from '@/lib/api';
@@ -25,6 +26,7 @@ async function fetchBacklog(): Promise<DailyTask[]> {
 export default function BacklogScreen() {
   const scheme = useColorScheme();
   const C = Colors[scheme];
+  const showToast = useToast();
   const qc = useQueryClient();
   const listPadding = useListPadding();
   const [title, setTitle] = useState('');
@@ -51,24 +53,34 @@ export default function BacklogScreen() {
       setNotes('');
       setPriority('Medium');
       invalidate();
+      showToast('Tarefa adicionada ao backlog', 'success');
     },
-    onError: (e) => Alert.alert('Erro', getApiErrorMessage(e)),
+    onError: (e) => showToast(getApiErrorMessage(e), 'error'),
   });
 
   const moveMutation = useMutation({
     mutationFn: (id: string) => api.patch(`/api/today/${id}/move-to-today`),
-    onSuccess: invalidate,
-    onError: (e) => Alert.alert('Erro', getApiErrorMessage(e)),
+    onSuccess: () => {
+      invalidate();
+      showToast('Tarefa movida para hoje', 'success');
+    },
+    onError: (e) => showToast(getApiErrorMessage(e), 'error'),
   });
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => api.delete(`/api/today/${id}`),
-    onSuccess: invalidate,
-    onError: (e) => Alert.alert('Erro', getApiErrorMessage(e)),
+    onSuccess: () => {
+      invalidate();
+      showToast('Tarefa removida', 'success');
+    },
+    onError: (e) => showToast(getApiErrorMessage(e), 'error'),
   });
 
   const create = () => {
-    if (!title.trim()) return Alert.alert('', 'Informe o que fazer');
+    if (!title.trim()) {
+      showToast('Informe o que fazer', 'info');
+      return;
+    }
     createMutation.mutate();
   };
 
@@ -116,8 +128,8 @@ export default function BacklogScreen() {
           <View style={styles.itemWrap}>
             <TaskItem
               task={item}
-              onToggle={() => moveMutation.mutate(item.id)}
               onDelete={confirmDelete}
+              hideToggle
             />
             <View style={styles.actions}>
               <Button

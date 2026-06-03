@@ -18,12 +18,14 @@ import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { ScreenContainer } from '@/components/ui/ScreenContainer';
+import { useToast } from '@/components/ui/ToastProvider';
 import { useAuthStore } from '@/stores/authStore';
 import { api, getApiErrorMessage } from '@/lib/api';
 
 export default function ProfileScreen() {
   const scheme = useColorScheme();
   const C = Colors[scheme];
+  const showToast = useToast();
   const { user, logout, updateUser } = useAuthStore();
   const router = useRouter();
 
@@ -40,9 +42,9 @@ export default function ProfileScreen() {
     onSuccess: (res) => {
       updateUser({ name: res.data.data?.name ?? name, email: res.data.data?.email ?? email });
       setShowEditModal(false);
-      Alert.alert('', 'Perfil atualizado!');
+      showToast('Perfil atualizado', 'success');
     },
-    onError: (e) => Alert.alert('Erro', getApiErrorMessage(e)),
+    onError: (e) => showToast(getApiErrorMessage(e), 'error'),
   });
 
   const changePasswordMutation = useMutation({
@@ -53,23 +55,32 @@ export default function ProfileScreen() {
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
-      Alert.alert('', 'Senha alterada com sucesso!');
+      showToast('Senha alterada com sucesso', 'success');
     },
-    onError: (e) => Alert.alert('Erro', getApiErrorMessage(e)),
+    onError: (e) => showToast(getApiErrorMessage(e), 'error'),
   });
 
   const handleUpdateProfile = () => {
-    if (!name.trim() || !email.trim()) return Alert.alert('', 'Preencha todos os campos');
+    if (!name.trim() || !email.trim()) {
+      showToast('Preencha todos os campos', 'info');
+      return;
+    }
     updateProfileMutation.mutate();
   };
 
   const handleChangePassword = () => {
-    if (!currentPassword || !newPassword || !confirmPassword)
-      return Alert.alert('', 'Preencha todos os campos');
-    if (newPassword !== confirmPassword)
-      return Alert.alert('', 'As senhas não coincidem');
-    if (newPassword.length < 6)
-      return Alert.alert('', 'A nova senha deve ter pelo menos 6 caracteres');
+    if (!currentPassword || !newPassword || !confirmPassword) {
+      showToast('Preencha todos os campos', 'info');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      showToast('As senhas não coincidem', 'info');
+      return;
+    }
+    if (newPassword.length < 6) {
+      showToast('A nova senha deve ter pelo menos 6 caracteres', 'info');
+      return;
+    }
     changePasswordMutation.mutate();
   };
 

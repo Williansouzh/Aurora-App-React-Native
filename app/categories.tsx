@@ -8,6 +8,7 @@ import { Card } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Input } from '@/components/ui/Input';
 import { LoadingScreen } from '@/components/ui/LoadingScreen';
+import { useToast } from '@/components/ui/ToastProvider';
 import { FinanceHeader } from '@/components/finance/FinanceHeader';
 import Colors from '@/constants/Colors';
 import { useColorScheme } from '@/components/useColorScheme';
@@ -26,6 +27,7 @@ async function fetchCategories(): Promise<Category[]> {
 export default function CategoriesScreen() {
   const scheme = useColorScheme();
   const C = Colors[scheme];
+  const showToast = useToast();
   const qc = useQueryClient();
   const listPadding = useListPadding();
   const [showForm, setShowForm] = useState(false);
@@ -47,14 +49,18 @@ export default function CategoriesScreen() {
     onSuccess: () => {
       invalidate();
       resetForm();
+      showToast(editing ? 'Categoria atualizada' : 'Categoria criada', 'success');
     },
-    onError: (e) => Alert.alert('Erro', getApiErrorMessage(e)),
+    onError: (e) => showToast(getApiErrorMessage(e), 'error'),
   });
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => api.delete(`/api/categories/${id}`),
-    onSuccess: invalidate,
-    onError: (e) => Alert.alert('Erro', getApiErrorMessage(e)),
+    onSuccess: () => {
+      invalidate();
+      showToast('Categoria removida', 'success');
+    },
+    onError: (e) => showToast(getApiErrorMessage(e), 'error'),
   });
 
   const openCreate = () => {

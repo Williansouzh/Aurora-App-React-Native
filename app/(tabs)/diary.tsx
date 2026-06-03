@@ -18,10 +18,13 @@ import { Card } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Input } from '@/components/ui/Input';
 import { LoadingScreen } from '@/components/ui/LoadingScreen';
+import { useToast } from '@/components/ui/ToastProvider';
 import Colors from '@/constants/Colors';
 import { useColorScheme } from '@/components/useColorScheme';
 import { api, getApiErrorMessage } from '@/lib/api';
+import { parseLocalDate } from '@/lib/date';
 import { asArray } from '@/lib/response';
+import { asObject } from '@/lib/response';
 import type { DiaryEntry, Mood } from '@/types';
 import { addDays, toIsoDate } from '@/components/today/date';
 
@@ -36,7 +39,7 @@ const MOODS: { value: Mood; emoji: string; label: string }[] = [
 async function fetchEntryByDate(date: string): Promise<DiaryEntry | null> {
   try {
     const res = await api.get(`/api/diary/date/${date}`);
-    return res.data.data ?? null;
+    return asObject<DiaryEntry>(res.data.data, ['entry', 'diary']);
   } catch (error: unknown) {
     if (typeof error === 'object' && error && 'response' in error) {
       const response = (error as { response?: { status?: number } }).response;
@@ -70,6 +73,7 @@ function moodEmoji(mood?: Mood) {
 export default function DiaryScreen() {
   const scheme = useColorScheme();
   const C = Colors[scheme];
+  const showToast = useToast();
   const qc = useQueryClient();
   const listPadding = useListPadding();
   const [selectedDate, setSelectedDate] = useState(() => new Date());
@@ -116,8 +120,11 @@ export default function DiaryScreen() {
       };
       return entry ? api.put(`/api/diary/${entry.id}`, payload) : api.post('/api/diary', payload);
     },
-    onSuccess: invalidate,
-    onError: (e) => Alert.alert('Erro', getApiErrorMessage(e)),
+    onSuccess: () => {
+      invalidate();
+      showToast(entry ? 'Entrada atualizada' : 'Entrada salva', 'success');
+    },
+    onError: (e) => showToast(getApiErrorMessage(e), 'error'),
   });
 
   const deleteMutation = useMutation({
@@ -125,13 +132,20 @@ export default function DiaryScreen() {
     onSuccess: () => {
       setHistoryVisible(false);
       invalidate();
+      showToast('Entrada removida', 'success');
     },
-    onError: (e) => Alert.alert('Erro', getApiErrorMessage(e)),
+    onError: (e) => showToast(getApiErrorMessage(e), 'error'),
   });
 
   const save = () => {
-    if (!title.trim()) return Alert.alert('', 'Informe um título');
-    if (!content.trim()) return Alert.alert('', 'Escreva algo no conteúdo');
+    if (!title.trim()) {
+      showToast('Informe um título', 'info');
+      return;
+    }
+    if (!content.trim()) {
+      showToast('Escreva algo no conteúdo', 'info');
+      return;
+    }
     saveMutation.mutate();
   };
 
@@ -147,8 +161,8 @@ export default function DiaryScreen() {
   };
 
   const openEntry = (item: DiaryEntry) => {
-    const source = item.createdAt ?? item.updatedAt;
-    setSelectedDate(new Date(source));
+    const source = (item.createdAt ?? item.updatedAt ?? '').split('T')[0];
+    setSelectedDate(parseLocalDate(source));
     setHistoryVisible(false);
   };
 
@@ -272,12 +286,7 @@ export default function DiaryScreen() {
                 <EmptyState icon="journal-outline" title="Sem entradas" subtitle="As entradas salvas aparecem aqui" />
               }
               renderItem={({ item }) => (
-                <TouchableOpacity onPress={() => openEntry(item)} onLongPress={() =>
-                  Alert.alert('Excluir entrada', `"${item.title}"?`, [
-                    { text: 'Cancelar', style: 'cancel' },
-                    { text: 'Excluir', style: 'destructive', onPress: () => deleteMutation.mutate(item.id) },
-                  ])
-                }>
+                <TouchableOpacity onPress={() => openEntry(item)}>
                   <Card style={styles.historyCard}>
                     <Text style={styles.historyMood}>{moodEmoji(item.mood)}</Text>
                     <View style={styles.historyCopy}>
@@ -287,6 +296,17 @@ export default function DiaryScreen() {
                         {item.tags?.length ? ` · ${item.tags.map((tag) => `#${tag}`).join(' ')}` : ''}
                       </Text>
                     </View>
+                    <TouchableOpacity
+                      onPress={() =>
+                        Alert.alert('Excluir entrada', `"${item.title}"?`, [
+                          { text: 'Cancelar', style: 'cancel' },
+                          { text: 'Excluir', style: 'destructive', onPress: () => deleteMutation.mutate(item.id) },
+                        ])
+                      }
+                      style={styles.historyDelete}
+                    >
+                      <Ionicons name="trash-outline" size={18} color={C.textSecondary} />
+                    </TouchableOpacity>
                   </Card>
                 </TouchableOpacity>
               )}
@@ -449,6 +469,9 @@ const styles = StyleSheet.create({
   historyCopy: {
     flex: 1,
     gap: 3,
+  },
+  historyDelete: {
+    padding: 4,
   },
   historyTitle: {
     fontSize: 15,

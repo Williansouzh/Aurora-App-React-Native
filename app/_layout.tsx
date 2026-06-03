@@ -79,6 +79,8 @@ export default function RootLayout() {
             <Stack.Screen name="evolution" />
             <Stack.Screen name="studies" />
             <Stack.Screen name="timeline" />
+            <Stack.Screen name="gamification" />
+            <Stack.Screen name="financings/[id]" />
             <Stack.Screen name="transactions" />
             <Stack.Screen name="accounts" />
             <Stack.Screen name="categories" />

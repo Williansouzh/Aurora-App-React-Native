@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import {
-  Alert,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -17,6 +16,7 @@ import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
+import { useToast } from '@/components/ui/ToastProvider';
 import { useAuthStore } from '@/stores/authStore';
 
 const schema = z.object({
@@ -29,6 +29,7 @@ type FormData = z.infer<typeof schema>;
 export default function LoginScreen() {
   const scheme = useColorScheme();
   const C = Colors[scheme];
+  const showToast = useToast();
   const login = useAuthStore((s) => s.login);
   const [loading, setLoading] = useState(false);
 
@@ -43,7 +44,7 @@ export default function LoginScreen() {
     try {
       await login(data.email, data.password);
     } catch (e: any) {
-      Alert.alert('Erro', e.message ?? 'Não foi possível fazer login');
+      showToast(e.message ?? 'Não foi possível fazer login', 'error');
     } finally {
       setLoading(false);
     }

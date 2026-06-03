@@ -185,6 +185,11 @@ export interface HomeDashboard {
   };
   moodAverage?: number;
   recentMoods?: Mood[];
+  monthlySummary?: MonthlySummary;
+  upcomingDues?: UpcomingDue[];
+  categoryExpenses?: CategoryExpense[];
+  cashFlow?: CashFlowPoint[];
+  financingSummary?: FinancingSummary | null;
 }
 
 export interface UpcomingDue {
@@ -215,6 +220,236 @@ export interface FinancingSummary {
   totalOutstanding?: number;
   nextPaymentAmount?: number;
   activeCount?: number;
+}
+
+// ─── Timeline / Linha da Vida ─────────────────────────────────────────────────
+export type TimelineEventType =
+  | 'HabitCheckedIn'
+  | 'TaskCompleted'
+  | 'GoalProgressed'
+  | 'GoalCompleted'
+  | 'DiaryWritten'
+  | 'EvolutionPhotoAdded'
+  | 'WeeklyReviewClosed'
+  | 'MonthlyBudgetClosed'
+  | 'StudySessionFinished'
+  | 'StudyReviewCompleted'
+  | 'StudyPracticeCompleted'
+  | 'AchievementUnlocked'
+  | 'ManualPost';
+
+export interface TimelineEvent {
+  id: string;
+  type: TimelineEventType;
+  area?: string;
+  title: string;
+  description?: string;
+  occurredAt: string;
+  sourceModule?: string;
+  sourceId?: string;
+  mediaUrls?: string[];
+  isFavorite?: boolean;
+  isHidden?: boolean;
+  createdAt?: string;
+}
+
+// ─── Evolution / Fotos ────────────────────────────────────────────────────────
+export interface EvolutionAlbum {
+  id: string;
+  title: string;
+  area?: string;
+  description?: string;
+  coverImage?: string;
+  photoCount?: number;
+  createdAt: string;
+}
+
+export interface EvolutionPhoto {
+  id: string;
+  albumId: string;
+  imageUrl: string;
+  caption?: string;
+  date?: string;
+  tags?: string[];
+  createdAt: string;
+}
+
+// ─── Budgets / Orçamentos ─────────────────────────────────────────────────────
+export interface Budget {
+  id: string;
+  categoryId: string;
+  categoryName?: string;
+  categoryColor?: string;
+  month: number;
+  year: number;
+  limit: number;
+  spent: number;
+  createdAt?: string;
+}
+
+// ─── Financings / Financiamentos ──────────────────────────────────────────────
+export type AmortizationSystem = 'SAC' | 'Price';
+export type FinancingAssetType = 'Property' | 'Vehicle' | 'Other';
+
+export interface FinancingInstallment {
+  number: number;
+  dueDate: string;
+  amount: number;
+  interest: number;
+  amortization: number;
+  insurance?: number;
+  fees?: number;
+  remainingBalance: number;
+  isPaid: boolean;
+}
+
+export interface Financing {
+  id: string;
+  name: string;
+  assetType: FinancingAssetType | string;
+  institution?: string;
+  assetValue: number;
+  downPayment: number;
+  financedAmount: number;
+  annualInterestRate: number;
+  system: AmortizationSystem | string;
+  termMonths: number;
+  firstDueDate: string;
+  monthlyInsurance?: number;
+  monthlyFees?: number;
+  outstandingBalance?: number;
+  paidInstallments?: number;
+  installments?: FinancingInstallment[];
+  createdAt?: string;
+}
+
+export interface FinancingSimulationResult {
+  financedAmount: number;
+  totalToPay: number;
+  totalInterest: number;
+  firstInstallment: number;
+  lastInstallment: number;
+  installments: FinancingInstallment[];
+}
+
+// ─── Retrospectives / Retrospectiva ───────────────────────────────────────────
+export type RetrospectivePeriod = 'weekly' | 'monthly' | 'yearly';
+
+export interface Retrospective {
+  id?: string;
+  period: RetrospectivePeriod;
+  rangeStart: string;
+  rangeEnd: string;
+  xpGained?: number;
+  tasksCompleted?: number;
+  habitsConsistency?: number;
+  goalsProgressed?: number;
+  moodAverage?: number;
+  studyMinutes?: number;
+  studySessions?: number;
+  income?: number;
+  expenses?: number;
+  savings?: number;
+  highlights?: string[];
+  topHabits?: { name: string; rate: number }[];
+}
+
+// ─── Studies / Estudos ────────────────────────────────────────────────────────
+export type StudySkillStatus = 'Backlog' | 'Active' | 'Paused' | 'Completed' | 'Archived';
+export type StudyStage = 'Obtain' | 'Organize' | 'Memorize' | 'Apply' | 'Teach';
+export type StudyReviewResult = 'Again' | 'Hard' | 'Good' | 'Easy';
+
+export interface StudySkill {
+  id: string;
+  title: string;
+  category?: string;
+  status: StudySkillStatus;
+  priorityRank?: number;
+  priorityScore?: number;
+  purpose?: string;
+  currentLevel?: string;
+  targetLevel?: string;
+  targetDate?: string;
+  weeklyTimeBudgetMinutes?: number;
+  createdAt?: string;
+}
+
+export interface StudySession {
+  id: string;
+  skillId: string;
+  skillTitle?: string;
+  topicId?: string;
+  date: string;
+  plannedMinutes: number;
+  actualMinutes?: number;
+  stage?: StudyStage;
+  focusScore?: number;
+  energyScore?: number;
+  difficultyScore?: number;
+  summary?: string;
+  feynmanExplanation?: string;
+  nextAction?: string;
+  xpGenerated?: number;
+  finishedAt?: string;
+  createdAt?: string;
+}
+
+export interface StudyReview {
+  id: string;
+  skillId: string;
+  skillTitle?: string;
+  topicId?: string;
+  dueDate: string;
+  completedAt?: string;
+  result?: StudyReviewResult;
+  confidenceBefore?: number;
+  confidenceAfter?: number;
+}
+
+export interface StudyDashboard {
+  activeSkills?: StudySkill[];
+  weekMinutesStudied?: number;
+  weekMinutesPlanned?: number;
+  dueReviews?: number;
+  completedReviewsThisWeek?: number;
+  openPractices?: number;
+  completedPracticesThisWeek?: number;
+  studyStreak?: number;
+  studyXp?: number;
+  recentSessions?: StudySession[];
+}
+
+// ─── Access Control / Admin ───────────────────────────────────────────────────
+export type ModuleAccessMode = 'Allowed' | 'Denied' | 'Readonly' | 'BetaOnly' | 'UpgradeRequired';
+
+export interface AccessModule {
+  key: string;
+  name?: string;
+  productName?: string;
+  route?: string;
+  access: ModuleAccessMode;
+  releaseStage?: string;
+}
+
+export interface AccessSnapshot {
+  userId: string;
+  role: string;
+  planKey?: string;
+  planName?: string;
+  modules: AccessModule[];
+  lifeAreas?: string[];
+  generatedAt?: string;
+}
+
+export interface AdminUser {
+  id: string;
+  name: string;
+  email: string;
+  status?: string;
+  role?: string;
+  planName?: string;
+  lastLoginAt?: string;
+  createdAt?: string;
 }
 
 // ─── API Envelope ────────────────────────────────────────────────────────────

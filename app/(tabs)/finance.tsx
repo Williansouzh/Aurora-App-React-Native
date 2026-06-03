@@ -7,6 +7,7 @@ import { Card } from '@/components/ui/Card';
 import Colors from '@/constants/Colors';
 import { useColorScheme } from '@/components/useColorScheme';
 import { api } from '@/lib/api';
+import { asObject } from '@/lib/response';
 import { formatCurrency } from '@/lib/finance';
 import type { MonthlySummary } from '@/types';
 
@@ -16,7 +17,13 @@ async function fetchSummary(): Promise<MonthlySummary> {
   const month = now.getMonth() + 1;
   const year = now.getFullYear();
   const res = await api.get(`/api/dashboard/monthly-summary?month=${month}&year=${year}`);
-  return res.data.data;
+  return asObject<MonthlySummary>(res.data.data) ?? {
+    totalIncome: 0,
+    totalExpenses: 0,
+    balance: 0,
+    month,
+    year,
+  };
 }
 
 export default function FinanceScreen() {

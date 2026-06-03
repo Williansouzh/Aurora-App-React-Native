@@ -9,6 +9,7 @@ import { useColorScheme } from '@/components/useColorScheme';
 const ITEMS: { title: string; icon: keyof typeof Ionicons.glyphMap; href: string }[] = [
   { title: 'Diário', icon: 'journal-outline', href: '/diary' },
   { title: 'Minha Semana', icon: 'calendar-outline', href: '/weekly' },
+  { title: 'Progresso', icon: 'trophy-outline', href: '/gamification' },
   { title: 'Retrospectiva', icon: 'analytics-outline', href: '/retrospectives' },
   { title: 'Transações', icon: 'receipt-outline', href: '/finance' },
   { title: 'Contas', icon: 'wallet-outline', href: '/accounts' },

@@ -10,7 +10,8 @@ import Colors from '@/constants/Colors';
 import { useColorScheme } from '@/components/useColorScheme';
 import { useAuthStore } from '@/stores/authStore';
 import { api } from '@/lib/api';
-import { asArray } from '@/lib/response';
+import { formatLocalDate } from '@/lib/date';
+import { asArray, asObject } from '@/lib/response';
 import type {
   CashFlowPoint,
   CategoryExpense,
@@ -23,7 +24,15 @@ import type {
   UpcomingDue,
 } from '@/types';
 
-const todayIso = new Date().toISOString().split('T')[0];
+const todayIso = formatLocalDate(new Date());
+
+interface HomeOverviewData {
+  dues: UpcomingDue[];
+  categories: CategoryExpense[];
+  cashFlow: CashFlowPoint[];
+  financing: FinancingSummary | null;
+  partialFailure: boolean;
+}
 
 function monthLabel(month: number, year: number) {
   return new Date(year, month - 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
@@ -40,61 +49,56 @@ function greeting() {
   return 'Boa noite';
 }
 
-async function optionalGet<T>(url: string, fallback: T): Promise<T> {
-  try {
-    const res = await api.get(url);
-    return res.data.data ?? fallback;
-  } catch {
-    return fallback;
-  }
-}
-
 async function fetchToday(): Promise<DailyTask[]> {
-  const data = await optionalGet<unknown>(`/api/today?date=${todayIso}`, []);
-  return asArray<DailyTask>(data, ['tasks', 'dailyTasks']);
+  const res = await api.get(`/api/today?date=${todayIso}`);
+  return asArray<DailyTask>(res.data.data, ['tasks', 'dailyTasks']);
 }
 
 async function fetchHabits(): Promise<Habit[]> {
-  const data = await optionalGet<unknown>('/api/habits?activeOnly=true', []);
-  return asArray<Habit>(data, ['habits']);
+  const res = await api.get('/api/habits?activeOnly=true');
+  return asArray<Habit>(res.data.data, ['habits']);
 }
 
 async function fetchSummary(month: number, year: number): Promise<MonthlySummary> {
-  return optionalGet(`/api/dashboard/monthly-summary?month=${month}&year=${year}`, {
+  const res = await api.get(`/api/dashboard/monthly-summary?month=${month}&year=${year}`);
+  return asObject<MonthlySummary>(res.data.data) ?? {
     totalIncome: 0,
     totalExpenses: 0,
     balance: 0,
     month,
     year,
-  });
+  };
 }
 
 async function fetchDiary(): Promise<DiaryEntry[]> {
-  const data = await optionalGet<unknown>('/api/diary?page=1&pageSize=7', []);
-  return asArray<DiaryEntry>(data);
+  const res = await api.get('/api/diary?page=1&pageSize=7');
+  return asArray<DiaryEntry>(res.data.data, ['entries', 'diary']);
 }
 
 async function fetchHome(month: number, year: number): Promise<HomeDashboard | null> {
-  return optionalGet<HomeDashboard | null>(`/api/home?month=${month}&year=${year}`, null);
+  const res = await api.get(`/api/home?month=${month}&year=${year}`);
+  return asObject<HomeDashboard>(res.data.data, ['home']);
 }
 
-async function fetchUpcomingDues(): Promise<UpcomingDue[]> {
-  const data = await optionalGet<unknown>('/api/dashboard/upcoming-dues?days=7&status=pending', []);
-  return asArray<UpcomingDue>(data);
-}
+async function fetchOverview(month: number, year: number): Promise<HomeOverviewData> {
+  const [dues, categories, cashFlow, financing] = await Promise.allSettled([
+    api.get('/api/dashboard/upcoming-dues?days=7&status=pending'),
+    api.get(`/api/dashboard/category-expenses?month=${month}&year=${year}`),
+    api.get(`/api/dashboard/cash-flow?year=${year}`),
+    api.get('/api/dashboard/financing-summary'),
+  ]);
 
-async function fetchCategoryExpenses(month: number, year: number): Promise<CategoryExpense[]> {
-  const data = await optionalGet<unknown>(`/api/dashboard/category-expenses?month=${month}&year=${year}`, []);
-  return asArray<CategoryExpense>(data);
-}
-
-async function fetchCashFlow(year: number): Promise<CashFlowPoint[]> {
-  const data = await optionalGet<unknown>(`/api/dashboard/cash-flow?year=${year}`, []);
-  return asArray<CashFlowPoint>(data);
-}
-
-async function fetchFinancingSummary(): Promise<FinancingSummary | null> {
-  return optionalGet('/api/dashboard/financing-summary', null);
+  return {
+    dues: dues.status === 'fulfilled' ? asArray<UpcomingDue>(dues.value.data.data) : [],
+    categories:
+      categories.status === 'fulfilled' ? asArray<CategoryExpense>(categories.value.data.data) : [],
+    cashFlow: cashFlow.status === 'fulfilled' ? asArray<CashFlowPoint>(cashFlow.value.data.data) : [],
+    financing:
+      financing.status === 'fulfilled'
+        ? asObject<FinancingSummary>(financing.value.data.data, ['summary', 'financing'])
+        : null,
+    partialFailure: [dues, categories, cashFlow, financing].some((result) => result.status === 'rejected'),
+  };
 }
 
 export default function HomeScreen() {
@@ -106,37 +110,82 @@ export default function HomeScreen() {
   const [year, setYear] = useState(now.getFullYear());
 
   const homeQuery = useQuery({ queryKey: ['home', month, year], queryFn: () => fetchHome(month, year) });
-  const todayQuery = useQuery({ queryKey: ['home-today', todayIso], queryFn: fetchToday });
-  const habitsQuery = useQuery({ queryKey: ['home-habits'], queryFn: fetchHabits });
-  const summaryQuery = useQuery({ queryKey: ['home-summary', month, year], queryFn: () => fetchSummary(month, year) });
-  const diaryQuery = useQuery({ queryKey: ['home-diary'], queryFn: fetchDiary });
-  const duesQuery = useQuery({ queryKey: ['home-dues'], queryFn: fetchUpcomingDues });
-  const categoryQuery = useQuery({ queryKey: ['home-categories', month, year], queryFn: () => fetchCategoryExpenses(month, year) });
-  const cashFlowQuery = useQuery({ queryKey: ['home-cash-flow', year], queryFn: () => fetchCashFlow(year) });
-  const financingQuery = useQuery({ queryKey: ['home-financing'], queryFn: fetchFinancingSummary });
-
-  const queries = [homeQuery, todayQuery, habitsQuery, summaryQuery, diaryQuery, duesQuery, categoryQuery, cashFlowQuery, financingQuery];
-  const refreshing = queries.some((query) => query.isRefetching);
-  const firstLoad = todayQuery.isLoading && habitsQuery.isLoading && summaryQuery.isLoading;
-
   const home = homeQuery.data;
-  const tasks = asArray<DailyTask>(todayQuery.data).length
+
+  const needsTodayFallback =
+    typeof home?.today?.total === 'undefined' || !Array.isArray(home?.today?.pending);
+  const needsHabitsFallback =
+    typeof home?.habits?.total === 'undefined' || !Array.isArray(home?.habits?.items);
+  const needsDiaryFallback = home?.moodAverage == null || !home?.recentMoods?.length;
+  const needsSummaryFallback = !home?.monthlySummary;
+  const needsOverviewFallback =
+    typeof home?.upcomingDues === 'undefined' ||
+    typeof home?.categoryExpenses === 'undefined' ||
+    typeof home?.cashFlow === 'undefined' ||
+    typeof home?.financingSummary === 'undefined';
+
+  const todayQuery = useQuery({
+    queryKey: ['home-today', todayIso],
+    queryFn: fetchToday,
+    enabled: needsTodayFallback,
+  });
+  const habitsQuery = useQuery({
+    queryKey: ['home-habits'],
+    queryFn: fetchHabits,
+    enabled: needsHabitsFallback,
+  });
+  const summaryQuery = useQuery({
+    queryKey: ['home-summary', month, year],
+    queryFn: () => fetchSummary(month, year),
+    enabled: needsSummaryFallback,
+  });
+  const diaryQuery = useQuery({
+    queryKey: ['home-diary'],
+    queryFn: fetchDiary,
+    enabled: needsDiaryFallback,
+  });
+  const overviewQuery = useQuery({
+    queryKey: ['home-overview', month, year],
+    queryFn: () => fetchOverview(month, year),
+    enabled: needsOverviewFallback,
+  });
+
+  const queries = [homeQuery, todayQuery, habitsQuery, summaryQuery, diaryQuery, overviewQuery];
+  const refreshing = queries.some((query) => query.isRefetching);
+  const hasCoreData = !!home || !!todayQuery.data || !!habitsQuery.data || !!summaryQuery.data || !!overviewQuery.data;
+  const firstLoad = !hasCoreData && queries.some((query) => query.isLoading);
+
+  const tasks = needsTodayFallback
     ? asArray<DailyTask>(todayQuery.data, ['tasks', 'dailyTasks'])
     : asArray<DailyTask>(home?.today?.pending, ['tasks', 'dailyTasks']);
   const taskTotal = home?.today?.total ?? tasks.length;
   const completedTasks = home?.today?.completed ?? tasks.filter((task) => task.status === 'Completed').length;
   const pendingTasks = tasks.filter((task) => task.status === 'Pending');
 
-  const habits = asArray<Habit>(home?.habits?.items).length
-    ? asArray<Habit>(home?.habits?.items, ['habits'])
-    : asArray<Habit>(habitsQuery.data, ['habits']);
+  const habits = needsHabitsFallback
+    ? asArray<Habit>(habitsQuery.data, ['habits'])
+    : asArray<Habit>(home?.habits?.items, ['habits']);
   const habitTotal = home?.habits?.total ?? habits.length;
   const checkedHabits = home?.habits?.checked ?? habits.filter((habit) => habit.checkedInToday).length;
-  const summary = summaryQuery.data;
-  const dues = asArray<UpcomingDue>(duesQuery.data);
-  const categories = asArray<CategoryExpense>(categoryQuery.data);
-  const cashFlow = asArray<CashFlowPoint>(cashFlowQuery.data);
-  const financing = financingQuery.data;
+  const summary = home?.monthlySummary ?? summaryQuery.data ?? {
+    totalIncome: 0,
+    totalExpenses: 0,
+    balance: 0,
+    month,
+    year,
+  };
+  const dues =
+    typeof home?.upcomingDues === 'undefined' ? overviewQuery.data?.dues ?? [] : asArray<UpcomingDue>(home.upcomingDues);
+  const categories =
+    typeof home?.categoryExpenses === 'undefined'
+      ? overviewQuery.data?.categories ?? []
+      : asArray<CategoryExpense>(home.categoryExpenses);
+  const cashFlow =
+    typeof home?.cashFlow === 'undefined' ? overviewQuery.data?.cashFlow ?? [] : asArray<CashFlowPoint>(home.cashFlow);
+  const financing =
+    typeof home?.financingSummary === 'undefined' ? overviewQuery.data?.financing ?? null : home.financingSummary;
+  const hasSyncIssues =
+    queries.some((query) => query.isError) || overviewQuery.data?.partialFailure;
 
   const avgMood = useMemo(() => {
     if (home?.moodAverage) return home.moodAverage;
@@ -171,7 +220,9 @@ export default function HomeScreen() {
   };
 
   const refresh = () => {
-    queries.forEach((query) => query.refetch());
+    queries.forEach((query) => {
+      void query.refetch();
+    });
   };
 
   if (firstLoad) return <LoadingScreen />;
@@ -198,6 +249,23 @@ export default function HomeScreen() {
             </View>
           </View>
         </View>
+
+        {hasSyncIssues ? (
+          <Card style={[styles.syncCard, { borderColor: C.warning, backgroundColor: `${C.warning}10` }]}>
+            <View style={styles.syncRow}>
+              <Ionicons name="warning-outline" size={18} color={C.warning} />
+              <View style={styles.syncCopy}>
+                <Text style={[styles.syncTitle, { color: C.text }]}>Alguns dados podem estar desatualizados</Text>
+                <Text style={[styles.syncText, { color: C.textSecondary }]}>
+                  A Home carregou parcialmente. Puxe para atualizar novamente.
+                </Text>
+              </View>
+            </View>
+            <TouchableOpacity onPress={refresh}>
+              <Text style={[styles.summaryAction, { color: C.primary }]}>Atualizar agora</Text>
+            </TouchableOpacity>
+          </Card>
+        ) : null}
 
         <Card style={[styles.xpCard, { backgroundColor: C.primary, borderColor: C.primary }]}>
           <View style={styles.cardTitleRow}>
@@ -432,6 +500,26 @@ const styles = StyleSheet.create({
   },
   header: {
     paddingVertical: 8,
+  },
+  syncCard: {
+    gap: 10,
+  },
+  syncRow: {
+    alignItems: 'flex-start',
+    flexDirection: 'row',
+    gap: 10,
+  },
+  syncCopy: {
+    flex: 1,
+    gap: 3,
+  },
+  syncTitle: {
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  syncText: {
+    fontSize: 12,
+    lineHeight: 18,
   },
   greeting: {
     fontSize: 26,

@@ -20,10 +20,12 @@ import { Card } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Input } from '@/components/ui/Input';
 import { LoadingScreen } from '@/components/ui/LoadingScreen';
+import { useToast } from '@/components/ui/ToastProvider';
 import Colors from '@/constants/Colors';
 import { useColorScheme } from '@/components/useColorScheme';
 import { api, getApiErrorMessage } from '@/lib/api';
-import { asArray } from '@/lib/response';
+import { addDays, formatLocalDate, parseLocalDate } from '@/lib/date';
+import { asArray, asObject } from '@/lib/response';
 import type { WeeklyPlanning } from '@/types';
 
 interface WeekFormValues {
@@ -41,7 +43,7 @@ interface CloseValues {
 async function fetchCurrentWeek(): Promise<WeeklyPlanning | null> {
   try {
     const res = await api.get('/api/weekly-planning/current');
-    return res.data.data ?? null;
+    return asObject<WeeklyPlanning>(res.data.data, ['week', 'weeklyPlanning']);
   } catch (error: unknown) {
     if (typeof error === 'object' && error && 'response' in error) {
       const response = (error as { response?: { status?: number } }).response;
@@ -56,10 +58,6 @@ async function fetchWeeks(): Promise<WeeklyPlanning[]> {
   return asArray<WeeklyPlanning>(res.data.data, ['weeks', 'weeklyPlanning']);
 }
 
-function toIsoDate(date: Date) {
-  return date.toISOString().split('T')[0];
-}
-
 function getMonday(date = new Date()) {
   const next = new Date(date);
   const day = next.getDay();
@@ -69,9 +67,8 @@ function getMonday(date = new Date()) {
 }
 
 function formatWeekRange(weekStart: string) {
-  const start = new Date(weekStart);
-  const end = new Date(start);
-  end.setDate(start.getDate() + 4);
+  const start = parseLocalDate(weekStart.split('T')[0] ?? weekStart);
+  const end = addDays(start, 4);
   const startLabel = start.toLocaleDateString('pt-BR', { day: '2-digit' });
   const endLabel = end.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' });
   return `${startLabel} - ${endLabel}`;
@@ -80,6 +77,7 @@ function formatWeekRange(weekStart: string) {
 export default function WeeklyScreen() {
   const scheme = useColorScheme();
   const C = Colors[scheme];
+  const showToast = useToast();
   const qc = useQueryClient();
   const listPadding = useListPadding();
   const [formVisible, setFormVisible] = useState(false);
@@ -106,8 +104,9 @@ export default function WeeklyScreen() {
     onSuccess: () => {
       invalidate();
       closeForm();
+      showToast('Semana criada', 'success');
     },
-    onError: (e) => Alert.alert('Erro', getApiErrorMessage(e)),
+    onError: (e) => showToast(getApiErrorMessage(e), 'error'),
   });
 
   const updateMutation = useMutation({
@@ -116,8 +115,9 @@ export default function WeeklyScreen() {
     onSuccess: () => {
       invalidate();
       closeForm();
+      showToast('Semana atualizada', 'success');
     },
-    onError: (e) => Alert.alert('Erro', getApiErrorMessage(e)),
+    onError: (e) => showToast(getApiErrorMessage(e), 'error'),
   });
 
   const closeMutation = useMutation({
@@ -126,8 +126,9 @@ export default function WeeklyScreen() {
     onSuccess: () => {
       invalidate();
       setCloseVisible(false);
+      showToast('Semana encerrada', 'success');
     },
-    onError: (e) => Alert.alert('Erro', getApiErrorMessage(e)),
+    onError: (e) => showToast(getApiErrorMessage(e), 'error'),
   });
 
   const openCreate = () => {
@@ -146,15 +147,24 @@ export default function WeeklyScreen() {
   };
 
   const submitWeek = (values: WeekFormValues) => {
-    if (!values.weekStart.trim()) return Alert.alert('', 'Informe o início da semana');
-    if (!values.goals.length) return Alert.alert('', 'Adicione pelo menos uma prioridade');
+    if (!values.weekStart.trim()) {
+      showToast('Informe o início da semana', 'info');
+      return;
+    }
+    if (!values.goals.length) {
+      showToast('Adicione pelo menos uma prioridade', 'info');
+      return;
+    }
     if (editingWeek) updateMutation.mutate({ id: editingWeek.id, values });
     else createMutation.mutate(values);
   };
 
   const submitClose = (values: CloseValues) => {
     if (!current) return;
-    if (!values.review.trim()) return Alert.alert('', 'Escreva uma revisão da semana');
+    if (!values.review.trim()) {
+      showToast('Escreva uma revisão da semana', 'info');
+      return;
+    }
     closeMutation.mutate({ id: current.id, values });
   };
 
@@ -331,7 +341,7 @@ function WeekFormSheet({
 }) {
   const scheme = useColorScheme();
   const C = Colors[scheme];
-  const [weekStart, setWeekStart] = useState(toIsoDate(getMonday()));
+  const [weekStart, setWeekStart] = useState(formatLocalDate(getMonday()));
   const [theme, setTheme] = useState('');
   const [intentions, setIntentions] = useState('');
   const [goalDraft, setGoalDraft] = useState('');
@@ -339,7 +349,7 @@ function WeekFormSheet({
 
   useEffect(() => {
     if (!visible) return;
-    setWeekStart(week?.weekStart?.split('T')[0] ?? toIsoDate(getMonday()));
+    setWeekStart(week?.weekStart?.split('T')[0] ?? formatLocalDate(getMonday()));
     setTheme(week?.theme ?? '');
     setIntentions(week?.intentions ?? '');
     setGoals(week?.goals ?? []);

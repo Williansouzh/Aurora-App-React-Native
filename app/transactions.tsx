@@ -8,22 +8,31 @@ import { Card } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Input } from '@/components/ui/Input';
 import { LoadingScreen } from '@/components/ui/LoadingScreen';
+import { useToast } from '@/components/ui/ToastProvider';
 import { FinanceHeader } from '@/components/finance/FinanceHeader';
 import Colors from '@/constants/Colors';
 import { useColorScheme } from '@/components/useColorScheme';
 import { api, getApiErrorMessage } from '@/lib/api';
+import { formatLocalDate } from '@/lib/date';
 import { asArray } from '@/lib/response';
+import { asObject } from '@/lib/response';
 import { formatCurrency, formatShortDate, normalizeCategoryType, normalizeTransactionType, transactionStatusLabel, transactionTypeToApi } from '@/lib/finance';
 import type { Account, Category, MonthlySummary, Transaction, TransactionStatus, TransactionType } from '@/types';
 
 const now = new Date();
-const today = now.toISOString().split('T')[0];
+const today = formatLocalDate(now);
 const TYPE_FILTERS: Array<'All' | TransactionType> = ['All', 'Income', 'Expense'];
 const STATUS_OPTIONS: TransactionStatus[] = [1, 2];
 
 async function fetchSummary(month: number, year: number): Promise<MonthlySummary> {
   const res = await api.get(`/api/dashboard/monthly-summary?month=${month}&year=${year}`);
-  return res.data.data;
+  return asObject<MonthlySummary>(res.data.data) ?? {
+    totalIncome: 0,
+    totalExpenses: 0,
+    balance: 0,
+    month,
+    year,
+  };
 }
 
 async function fetchTransactions(month: number, year: number): Promise<Transaction[]> {
@@ -46,6 +55,7 @@ type Row = { type: 'date'; id: string; label: string } | { type: 'tx'; id: strin
 export default function TransactionsScreen() {
   const scheme = useColorScheme();
   const C = Colors[scheme];
+  const showToast = useToast();
   const qc = useQueryClient();
   const listPadding = useListPadding();
   const [month, setMonth] = useState(now.getMonth() + 1);
@@ -95,14 +105,18 @@ export default function TransactionsScreen() {
     onSuccess: () => {
       invalidate();
       resetForm();
+      showToast('Transação criada', 'success');
     },
-    onError: (e) => Alert.alert('Erro', getApiErrorMessage(e)),
+    onError: (e) => showToast(getApiErrorMessage(e), 'error'),
   });
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => api.delete(`/api/transactions/${id}`),
-    onSuccess: invalidate,
-    onError: (e) => Alert.alert('Erro', getApiErrorMessage(e)),
+    onSuccess: () => {
+      invalidate();
+      showToast('Transação removida', 'success');
+    },
+    onError: (e) => showToast(getApiErrorMessage(e), 'error'),
   });
 
   const rows = useMemo<Row[]>(() => {
@@ -239,17 +253,20 @@ function TransactionRow({ tx, account, category, onDelete }: { tx: Transaction; 
   const type = normalizeTransactionType(tx.type);
   const color = type === 'Income' ? C.success : C.error;
   return (
-    <TouchableOpacity onLongPress={onDelete}>
-      <Card style={styles.txCard}>
-        <View style={[styles.txIcon, { backgroundColor: `${color}18` }]}><Ionicons name={type === 'Income' ? 'arrow-down' : 'arrow-up'} size={18} color={color} /></View>
-        <View style={styles.txCopy}>
-          <Text style={[styles.txTitle, { color: C.text }]}>{tx.description}</Text>
-          <Text style={[styles.txMeta, { color: C.textSecondary }]}>{account?.name ?? 'Conta'} · {category?.name ?? 'Categoria'} · {formatShortDate(tx.date)}</Text>
-          {tx.status ? <Text style={[styles.statusText, { color: C.warning }]}>{transactionStatusLabel[tx.status]}</Text> : null}
-        </View>
+    <Card style={styles.txCard}>
+      <View style={[styles.txIcon, { backgroundColor: `${color}18` }]}><Ionicons name={type === 'Income' ? 'arrow-down' : 'arrow-up'} size={18} color={color} /></View>
+      <View style={styles.txCopy}>
+        <Text style={[styles.txTitle, { color: C.text }]}>{tx.description}</Text>
+        <Text style={[styles.txMeta, { color: C.textSecondary }]}>{account?.name ?? 'Conta'} · {category?.name ?? 'Categoria'} · {formatShortDate(tx.date)}</Text>
+        {tx.status ? <Text style={[styles.statusText, { color: C.warning }]}>{transactionStatusLabel[tx.status]}</Text> : null}
+      </View>
+      <View style={styles.txRight}>
         <Text style={[styles.txAmount, { color }]}>{type === 'Income' ? '+' : '-'}{formatCurrency(tx.amount)}</Text>
-      </Card>
-    </TouchableOpacity>
+        <TouchableOpacity onPress={onDelete} style={styles.deleteBtn}>
+          <Ionicons name="trash-outline" size={18} color={C.textSecondary} />
+        </TouchableOpacity>
+      </View>
+    </Card>
   );
 }
 
@@ -286,10 +303,12 @@ const styles = StyleSheet.create({
   txCard: { alignItems: 'center', flexDirection: 'row', gap: 12, padding: 12 },
   txIcon: { alignItems: 'center', borderRadius: 999, height: 38, justifyContent: 'center', width: 38 },
   txCopy: { flex: 1, gap: 2 },
+  txRight: { alignItems: 'flex-end', gap: 6 },
   txTitle: { fontSize: 15, fontWeight: '800' },
   txMeta: { fontSize: 12 },
   statusText: { fontSize: 11, fontWeight: '800' },
   txAmount: { fontSize: 14, fontWeight: '900' },
+  deleteBtn: { padding: 2 },
   overlay: { flex: 1, backgroundColor: '#00000066' },
   sheet: { borderTopLeftRadius: 24, borderTopRightRadius: 24, borderTopWidth: 1, maxHeight: '90%' },
   sheetContent: { gap: 16, padding: 24, paddingBottom: 34 },

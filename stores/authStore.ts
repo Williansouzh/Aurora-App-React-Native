@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import axios from 'axios';
 import { API_BASE_URL } from '@/lib/config';
 import { storage, TOKEN_KEYS } from '@/lib/storage';
-import { api } from '@/lib/api';
+import { api, pickApiMessage } from '@/lib/api';
 import type { User, AuthResponse } from '@/types';
 
 interface AuthState {
@@ -43,11 +43,21 @@ export const useAuthStore = create<AuthState>((set) => ({
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email, password }),
+      credentials: 'include',
     });
 
-    const json = await res.json();
-    if (!json.success) throw new Error(json.message ?? 'Login inválido');
+    const text = await res.text();
+    let json: { success?: boolean; data?: AuthResponse; message?: string; errors?: Record<string, string[]> } | null =
+      null;
+    try {
+      json = text ? JSON.parse(text) : null;
+    } catch {
+      throw new Error(res.ok ? 'Resposta inválida do servidor' : 'Não foi possível fazer login');
+    }
 
+    if (!res.ok || !json?.success || !json.data) {
+      throw new Error(pickApiMessage(json) ?? 'Login inválido');
+    }
     const data: AuthResponse = json.data;
 
     await storage.set(TOKEN_KEYS.ACCESS, data.accessToken);
@@ -70,15 +80,20 @@ export const useAuthStore = create<AuthState>((set) => ({
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name, email, password }),
+      credentials: 'include',
     });
 
-    const json = await res.json();
-    if (!json.success) {
-      const firstError =
-        json.message ??
-        (Object.values(json.errors ?? {}) as string[][])[0]?.[0] ??
-        'Erro no cadastro';
-      throw new Error(firstError);
+    const text = await res.text();
+    let json: { success?: boolean; data?: AuthResponse; message?: string; errors?: Record<string, string[]> } | null =
+      null;
+    try {
+      json = text ? JSON.parse(text) : null;
+    } catch {
+      throw new Error(res.ok ? 'Resposta inválida do servidor' : 'Não foi possível criar conta');
+    }
+
+    if (!res.ok || !json?.success || !json.data) {
+      throw new Error(pickApiMessage(json) ?? 'Erro no cadastro');
     }
 
     const data: AuthResponse = json.data;
@@ -98,7 +113,16 @@ export const useAuthStore = create<AuthState>((set) => ({
 
   logout: async () => {
     try {
-      await api.post('/api/auth/logout');
+      const [accessToken, refreshToken] = await Promise.all([
+        storage.get(TOKEN_KEYS.ACCESS),
+        storage.get(TOKEN_KEYS.REFRESH),
+      ]);
+
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
+      if (refreshToken) headers.Cookie = `aurora.refresh=${refreshToken}`;
+
+      await axios.post(`${API_BASE_URL}/api/auth/logout`, {}, { headers, withCredentials: true });
     } catch {}
     await storage.delete(TOKEN_KEYS.ACCESS);
     await storage.delete(TOKEN_KEYS.REFRESH);

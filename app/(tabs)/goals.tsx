@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ScreenContainer, useListPadding } from '@/components/ui/ScreenContainer';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { LoadingScreen } from '@/components/ui/LoadingScreen';
+import { useToast } from '@/components/ui/ToastProvider';
 import Colors from '@/constants/Colors';
 import { useColorScheme } from '@/components/useColorScheme';
 import { api, getApiErrorMessage } from '@/lib/api';
@@ -44,6 +45,7 @@ async function fetchGoals(filter: GoalFilter): Promise<Goal[]> {
 export default function GoalsScreen() {
   const scheme = useColorScheme();
   const C = Colors[scheme];
+  const showToast = useToast();
   const qc = useQueryClient();
   const listPadding = useListPadding();
   const [filter, setFilter] = useState<GoalFilter>('Active');
@@ -65,8 +67,9 @@ export default function GoalsScreen() {
     onSuccess: () => {
       invalidate();
       closeForm();
+      showToast('Meta criada', 'success');
     },
-    onError: (e) => Alert.alert('Erro', getApiErrorMessage(e)),
+    onError: (e) => showToast(getApiErrorMessage(e), 'error'),
   });
 
   const updateMutation = useMutation({
@@ -75,8 +78,9 @@ export default function GoalsScreen() {
     onSuccess: () => {
       invalidate();
       closeForm();
+      showToast('Meta atualizada', 'success');
     },
-    onError: (e) => Alert.alert('Erro', getApiErrorMessage(e)),
+    onError: (e) => showToast(getApiErrorMessage(e), 'error'),
   });
 
   const progressMutation = useMutation({
@@ -85,21 +89,28 @@ export default function GoalsScreen() {
     onSuccess: () => {
       invalidate();
       setProgressGoal(null);
+      showToast('Progresso atualizado', 'success');
     },
-    onError: (e) => Alert.alert('Erro', getApiErrorMessage(e)),
+    onError: (e) => showToast(getApiErrorMessage(e), 'error'),
   });
 
   const statusMutation = useMutation({
     mutationFn: ({ id, status }: { id: string; status: GoalStatus }) =>
       api.patch(`/api/goals/${id}/status`, { status }),
-    onSuccess: invalidate,
-    onError: (e) => Alert.alert('Erro', getApiErrorMessage(e)),
+    onSuccess: () => {
+      invalidate();
+      showToast('Status da meta atualizado', 'success');
+    },
+    onError: (e) => showToast(getApiErrorMessage(e), 'error'),
   });
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => api.delete(`/api/goals/${id}`),
-    onSuccess: invalidate,
-    onError: (e) => Alert.alert('Erro', getApiErrorMessage(e)),
+    onSuccess: () => {
+      invalidate();
+      showToast('Meta removida', 'success');
+    },
+    onError: (e) => showToast(getApiErrorMessage(e), 'error'),
   });
 
   const openCreate = () => {
@@ -118,7 +129,10 @@ export default function GoalsScreen() {
   };
 
   const submitGoal = (values: GoalFormValues) => {
-    if (!values.title.trim()) return Alert.alert('', 'Informe um título');
+    if (!values.title.trim()) {
+      showToast('Informe um título', 'info');
+      return;
+    }
     if (editingGoal) updateMutation.mutate({ id: editingGoal.id, values });
     else createMutation.mutate(values);
   };
@@ -126,7 +140,8 @@ export default function GoalsScreen() {
   const submitProgress = (progress: number) => {
     if (!progressGoal) return;
     if (Number.isNaN(progress) || progress < 0 || progress > 100) {
-      return Alert.alert('', 'Valor entre 0 e 100');
+      showToast('Valor entre 0 e 100', 'info');
+      return;
     }
     progressMutation.mutate({ id: progressGoal.id, progress });
   };

@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ScreenContainer, useListPadding } from '@/components/ui/ScreenContainer';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { LoadingScreen } from '@/components/ui/LoadingScreen';
+import { useToast } from '@/components/ui/ToastProvider';
 import Colors from '@/constants/Colors';
 import { useColorScheme } from '@/components/useColorScheme';
 import { api, getApiErrorMessage } from '@/lib/api';
@@ -35,6 +36,7 @@ async function fetchTasks(date: string): Promise<DailyTask[]> {
 export default function TodayScreen() {
   const scheme = useColorScheme();
   const C = Colors[scheme];
+  const showToast = useToast();
   const qc = useQueryClient();
   const listPadding = useListPadding();
   const [selectedDate, setSelectedDate] = useState(() => new Date());
@@ -57,19 +59,19 @@ export default function TodayScreen() {
   const completeMutation = useMutation({
     mutationFn: (id: string) => api.patch(`/api/today/${id}/complete`),
     onSuccess: invalidate,
-    onError: (e) => Alert.alert('Erro', getApiErrorMessage(e)),
+    onError: (e) => showToast(getApiErrorMessage(e), 'error'),
   });
 
   const reopenMutation = useMutation({
     mutationFn: (id: string) => api.patch(`/api/today/${id}/reopen`),
     onSuccess: invalidate,
-    onError: (e) => Alert.alert('Erro', getApiErrorMessage(e)),
+    onError: (e) => showToast(getApiErrorMessage(e), 'error'),
   });
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => api.delete(`/api/today/${id}`),
     onSuccess: invalidate,
-    onError: (e) => Alert.alert('Erro', getApiErrorMessage(e)),
+    onError: (e) => showToast(getApiErrorMessage(e), 'error'),
   });
 
   const createMutation = useMutation({
@@ -77,8 +79,9 @@ export default function TodayScreen() {
     onSuccess: () => {
       invalidate();
       closeSheet();
+      showToast('Tarefa criada', 'success');
     },
-    onError: (e) => Alert.alert('Erro', getApiErrorMessage(e)),
+    onError: (e) => showToast(getApiErrorMessage(e), 'error'),
   });
 
   const updateMutation = useMutation({
@@ -87,8 +90,9 @@ export default function TodayScreen() {
     onSuccess: () => {
       invalidate();
       closeSheet();
+      showToast('Tarefa atualizada', 'success');
     },
-    onError: (e) => Alert.alert('Erro', getApiErrorMessage(e)),
+    onError: (e) => showToast(getApiErrorMessage(e), 'error'),
   });
 
   const rows = useMemo<Row[]>(() => {
@@ -134,7 +138,10 @@ export default function TodayScreen() {
   };
 
   const submitTask = (values: TaskFormValues) => {
-    if (!values.title.trim()) return Alert.alert('', 'Informe um título');
+    if (!values.title.trim()) {
+      showToast('Informe um título', 'info');
+      return;
+    }
     if (editingTask) updateMutation.mutate({ id: editingTask.id, values });
     else createMutation.mutate(values);
   };
