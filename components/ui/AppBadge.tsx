@@ -1,21 +1,23 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { colors } from '@/theme/colors';
+import { typography } from '@/theme/typography';
 
 type Variant = 'success' | 'warning' | 'danger' | 'info' | 'neutral';
 
-const MAP: Record<Variant, string> = {
-  success: colors.success,
-  warning: colors.warning,
-  danger: colors.danger,
-  info: colors.info,
-  neutral: colors.muted,
+// Estados do design: texto semântico sobre fundo suave, raio 6
+const MAP: Record<Variant, { fg: string; bg: string }> = {
+  success: { fg: colors.success, bg: colors.successSoft },
+  warning: { fg: colors.warning, bg: colors.warningSoft },
+  danger: { fg: colors.danger, bg: colors.dangerSoft },
+  info: { fg: colors.info, bg: colors.secondary },
+  neutral: { fg: colors.faint, bg: colors.border },
 };
 
 export function AppBadge({ label, variant = 'neutral' }: { label: string; variant?: Variant }) {
-  const color = MAP[variant];
+  const { fg, bg } = MAP[variant];
   return (
-    <View style={[styles.badge, { backgroundColor: `${color}22` }]}>
-      <Text style={[styles.label, { color }]}>{label}</Text>
+    <View style={[styles.badge, { backgroundColor: bg }]}>
+      <Text style={[styles.label, { color: fg }]}>{label}</Text>
     </View>
   );
 }
@@ -23,12 +25,12 @@ export function AppBadge({ label, variant = 'neutral' }: { label: string; varian
 const styles = StyleSheet.create({
   badge: {
     alignSelf: 'flex-start',
-    borderRadius: 999,
+    borderRadius: 6,
     paddingHorizontal: 10,
     paddingVertical: 4,
   },
   label: {
     fontSize: 12,
-    fontWeight: '700',
+    fontFamily: typography.fontFamily.medium,
   },
 });

@@ -1,6 +1,7 @@
 import { ActivityIndicator, Pressable, StyleSheet, Text } from 'react-native';
 import Colors from '@/constants/Colors';
 import { useColorScheme } from '@/components/useColorScheme';
+import { typography } from '@/theme/typography';
 
 interface Props {
   title: string;
@@ -16,6 +17,7 @@ export function Button({ title, onPress, variant = 'primary', loading, disabled,
   const C = Colors[scheme];
 
   const isDisabled = disabled || loading;
+  const isFilled = variant === 'primary' || variant === 'default';
 
   return (
     <Pressable
@@ -24,21 +26,22 @@ export function Button({ title, onPress, variant = 'primary', loading, disabled,
       style={({ pressed }) => [
         styles.base,
         fullWidth && styles.fullWidth,
-        (variant === 'primary' || variant === 'default') && { backgroundColor: C.primary },
-        variant === 'destructive' && { backgroundColor: C.error },
-        variant === 'outline' && { backgroundColor: 'transparent', borderWidth: 1, borderColor: C.primary },
+        isFilled && { backgroundColor: C.primary },
+        variant === 'destructive' && { backgroundColor: 'transparent', borderWidth: 1, borderColor: C.error },
+        variant === 'outline' && { backgroundColor: C.card, borderWidth: 1, borderColor: C.border },
         variant === 'ghost' && { backgroundColor: 'transparent' },
         (pressed || isDisabled) && { opacity: 0.65 },
       ]}
     >
       {loading ? (
-        <ActivityIndicator color={variant === 'primary' ? '#fff' : C.primary} size="small" />
+        <ActivityIndicator color={isFilled ? '#fff' : C.primary} size="small" />
       ) : (
         <Text
           style={[
             styles.label,
-            (variant === 'primary' || variant === 'default' || variant === 'destructive') && { color: '#fff' },
-            variant === 'outline' && { color: C.primary },
+            isFilled && { color: '#fff' },
+            variant === 'destructive' && { color: C.error },
+            variant === 'outline' && { color: C.text },
             variant === 'ghost' && { color: C.primary },
           ]}
         >
@@ -51,15 +54,15 @@ export function Button({ title, onPress, variant = 'primary', loading, disabled,
 
 const styles = StyleSheet.create({
   base: {
-    paddingVertical: 14,
-    paddingHorizontal: 24,
-    borderRadius: 10,
+    paddingVertical: 13,
+    paddingHorizontal: 20,
+    borderRadius: 8,
     alignItems: 'center',
     justifyContent: 'center',
-    minHeight: 50,
+    minHeight: 48,
   },
   fullWidth: { width: '100%' },
-  label: { fontSize: 16, fontWeight: '600' },
+  label: { fontSize: 15, fontFamily: typography.fontFamily.semi },
 });
 
 export const AppButton = Button;

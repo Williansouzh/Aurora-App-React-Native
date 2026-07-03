@@ -1,7 +1,5 @@
 import { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Colors from '@/constants/Colors';
-import { useColorScheme } from '@/components/useColorScheme';
 import { AppText } from './AppText';
 
 interface Props {
@@ -11,13 +9,10 @@ interface Props {
 }
 
 export function PageHeader({ title, subtitle, actions }: Props) {
-  const scheme = useColorScheme();
-  const C = Colors[scheme];
-
   return (
-    <View style={[styles.header, { borderBottomColor: C.border }]}>
+    <View style={styles.header}>
       <View style={styles.copy}>
-        <AppText variant="2xl" weight="bold">{title}</AppText>
+        <AppText variant="2xl" serif>{title}</AppText>
         {subtitle ? <AppText variant="sm" muted>{subtitle}</AppText> : null}
       </View>
       {actions}
@@ -27,7 +22,6 @@ export function PageHeader({ title, subtitle, actions }: Props) {
 
 const styles = StyleSheet.create({
   header: {
-    borderBottomWidth: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',

@@ -10,10 +10,11 @@ export const spacing = {
   12: 48,
 };
 
+// Chips e barras: pill · inputs e botões: 8 · cards: 12–14 · tiles: 10
 export const radius = {
   sm: 6,
   md: 8,
-  lg: 10,
+  lg: 12,
   xl: 14,
   full: 9999,
 };

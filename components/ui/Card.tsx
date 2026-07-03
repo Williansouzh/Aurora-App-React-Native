@@ -18,7 +18,7 @@ export function Card({ style, children, ...props }: ViewProps) {
 
 const styles = StyleSheet.create({
   card: {
-    borderRadius: 10,
+    borderRadius: 14,
     borderWidth: 1,
     padding: 16,
   },

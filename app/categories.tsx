@@ -1,6 +1,5 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Alert, FlatList, Modal, Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ScreenContainer, useListPadding } from '@/components/ui/ScreenContainer';
 import { Button } from '@/components/ui/Button';
@@ -15,9 +14,11 @@ import { useColorScheme } from '@/components/useColorScheme';
 import { api, getApiErrorMessage } from '@/lib/api';
 import { asArray } from '@/lib/response';
 import { categoryTypeToApi, normalizeCategoryType } from '@/lib/finance';
+import { typography } from '@/theme/typography';
 import type { Category, TransactionType } from '@/types';
 
-const COLORS = ['#6366F1', '#10B981', '#F59E0B', '#EF4444', '#EC4899', '#14B8A6', '#64748B'];
+// Paleta Quiet para categorias
+const COLORS = ['#3D4EAC', '#6F8F6A', '#C1976A', '#C1796A', '#7B5CD6', '#8A857C'];
 
 async function fetchCategories(): Promise<Category[]> {
   const res = await api.get('/api/categories');
@@ -30,6 +31,7 @@ export default function CategoriesScreen() {
   const showToast = useToast();
   const qc = useQueryClient();
   const listPadding = useListPadding();
+  const [filter, setFilter] = useState<TransactionType>('Expense');
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState<Category | null>(null);
   const [name, setName] = useState('');
@@ -37,6 +39,26 @@ export default function CategoriesScreen() {
   const [color, setColor] = useState(COLORS[0]);
 
   const { data: categories = [], isLoading } = useQuery({ queryKey: ['categories'], queryFn: fetchCategories });
+
+  const counts = useMemo(() => {
+    let income = 0;
+    let expense = 0;
+    categories.forEach((cat) => {
+      const catType = normalizeCategoryType(cat.type);
+      if (catType === 'Income' || catType === 'Both') income += 1;
+      if (catType === 'Expense' || catType === 'Both') expense += 1;
+    });
+    return { income, expense };
+  }, [categories]);
+
+  const visible = useMemo(
+    () =>
+      categories.filter((cat) => {
+        const catType = normalizeCategoryType(cat.type);
+        return catType === filter || catType === 'Both';
+      }),
+    [categories, filter],
+  );
 
   const invalidate = () => qc.invalidateQueries({ queryKey: ['categories'] });
 
@@ -66,7 +88,7 @@ export default function CategoriesScreen() {
   const openCreate = () => {
     setEditing(null);
     setName('');
-    setType('Expense');
+    setType(filter);
     setColor(COLORS[0]);
     setShowForm(true);
   };
@@ -92,36 +114,60 @@ export default function CategoriesScreen() {
 
   return (
     <ScreenContainer withTabBar={false}>
-      <FinanceHeader title="Categorias" onAdd={openCreate} />
-      <FlatList
-        data={categories}
-        keyExtractor={(item) => item.id}
-        contentContainerStyle={[listPadding, styles.list, !categories.length && styles.emptyList]}
-        ListEmptyComponent={<EmptyState icon="pricetag-outline" title="Nenhuma categoria" subtitle="Crie categorias para organizar lançamentos" />}
-        renderItem={({ item }) => {
-          const itemType = normalizeCategoryType(item.type);
-          const isIncome = itemType === 'Income';
+      <FinanceHeader
+        title="Categorias"
+        subtitle={`${counts.income} receita · ${counts.expense} despesa`}
+        onAdd={openCreate}
+      />
+      <View style={styles.segments}>
+        {(['Income', 'Expense'] as TransactionType[]).map((item) => {
+          const active = filter === item;
           return (
-            <TouchableOpacity onPress={() => openEdit(item)}>
-              <Card style={styles.categoryCard}>
-                <View style={[styles.colorDot, { backgroundColor: item.color ?? C.accent }]} />
-                <View style={styles.copy}>
-                  <Text style={[styles.name, { color: C.text }]}>{item.name}</Text>
-                  <Text style={[styles.type, { color: isIncome ? C.success : C.error }]}>
-                    {isIncome ? 'Receita' : itemType === 'Both' ? 'Ambos' : 'Despesa'}
-                  </Text>
-                </View>
-                <TouchableOpacity onPress={() => Alert.alert('Excluir categoria', `"${item.name}"?`, [
-                  { text: 'Cancelar', style: 'cancel' },
-                  { text: 'Excluir', style: 'destructive', onPress: () => deleteMutation.mutate(item.id) },
-                ])}>
-                  <Ionicons name="trash-outline" size={18} color={C.error} />
-                </TouchableOpacity>
-              </Card>
+            <TouchableOpacity
+              key={item}
+              onPress={() => setFilter(item)}
+              style={[
+                styles.segment,
+                active
+                  ? { backgroundColor: C.primary, borderColor: C.primary }
+                  : { borderColor: C.border },
+              ]}
+            >
+              <Text style={[active ? styles.segmentTextActive : styles.segmentText, { color: active ? '#fff' : C.textSecondary }]}>
+                {item === 'Income' ? 'Receita' : 'Despesa'}
+              </Text>
             </TouchableOpacity>
           );
-        }}
-        ItemSeparatorComponent={() => <View style={{ height: 10 }} />}
+        })}
+      </View>
+      <FlatList
+        data={visible.length ? [visible] : []}
+        keyExtractor={() => filter}
+        contentContainerStyle={[listPadding, styles.list, !visible.length && styles.emptyList]}
+        ListEmptyComponent={<EmptyState icon="pricetag-outline" title="Nenhuma categoria" subtitle="Crie categorias para organizar lançamentos" />}
+        renderItem={({ item: group }) => (
+          <Card style={styles.groupCard}>
+            {group.map((category, index) => {
+              const catColor = category.color ?? COLORS[index % COLORS.length];
+              return (
+                <TouchableOpacity
+                  key={category.id}
+                  onPress={() => openEdit(category)}
+                  onLongPress={() => Alert.alert('Excluir categoria', `"${category.name}"?`, [
+                    { text: 'Cancelar', style: 'cancel' },
+                    { text: 'Excluir', style: 'destructive', onPress: () => deleteMutation.mutate(category.id) },
+                  ])}
+                  style={[styles.row, index < group.length - 1 && { borderBottomWidth: 1, borderBottomColor: C.hairline }]}
+                >
+                  <View style={[styles.iconTile, { backgroundColor: `${catColor}1F` }]}>
+                    <Text style={[styles.iconLetter, { color: catColor }]}>{category.name.charAt(0).toUpperCase()}</Text>
+                  </View>
+                  <Text style={[styles.name, { color: C.text }]} numberOfLines={1}>{category.name}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </Card>
+        )}
       />
       <Modal visible={showForm} animationType="slide" transparent>
         <Pressable style={styles.overlay} onPress={resetForm} />
@@ -129,7 +175,7 @@ export default function CategoriesScreen() {
           <View style={[styles.handle, { backgroundColor: C.border }]} />
           <Text style={[styles.sheetTitle, { color: C.text }]}>{editing ? 'Editar categoria' : 'Nova categoria'}</Text>
           <Input label="Nome *" value={name} onChangeText={setName} placeholder="Ex: Alimentação, Salário..." autoFocus />
-          <Text style={[styles.label, { color: C.textSecondary }]}>Tipo</Text>
+          <Text style={[styles.label, { color: C.text }]}>Tipo</Text>
           <View style={styles.typeRow}>
             {(['Expense', 'Income'] as TransactionType[]).map((item) => (
               <TouchableOpacity key={item} onPress={() => setType(item)} style={[styles.typeChip, { borderColor: item === 'Income' ? C.success : C.error, backgroundColor: type === item ? (item === 'Income' ? C.success : C.error) : 'transparent' }]}>
@@ -137,7 +183,7 @@ export default function CategoriesScreen() {
               </TouchableOpacity>
             ))}
           </View>
-          <Text style={[styles.label, { color: C.textSecondary }]}>Cor</Text>
+          <Text style={[styles.label, { color: C.text }]}>Cor</Text>
           <View style={styles.colorRow}>
             {COLORS.map((item) => (
               <TouchableOpacity key={item} onPress={() => setColor(item)} style={[styles.swatch, { backgroundColor: item, borderColor: color === item ? C.text : 'transparent' }]} />
@@ -151,21 +197,25 @@ export default function CategoriesScreen() {
 }
 
 const styles = StyleSheet.create({
-  list: { gap: 10, paddingTop: 16 },
+  segments: { flexDirection: 'row', gap: 7, paddingHorizontal: 20, paddingBottom: 4 },
+  segment: { borderRadius: 999, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 6 },
+  segmentText: { fontSize: 12, fontFamily: typography.fontFamily.sans },
+  segmentTextActive: { fontSize: 12, fontFamily: typography.fontFamily.semi },
+  list: { paddingTop: 10 },
   emptyList: { flexGrow: 1 },
-  categoryCard: { alignItems: 'center', flexDirection: 'row', gap: 12 },
-  colorDot: { borderRadius: 8, height: 16, width: 16 },
-  copy: { flex: 1, gap: 2 },
-  name: { fontSize: 15, fontWeight: '800' },
-  type: { fontSize: 12, fontWeight: '800' },
+  groupCard: { paddingVertical: 2, paddingHorizontal: 14 },
+  row: { alignItems: 'center', flexDirection: 'row', gap: 12, paddingVertical: 12 },
+  iconTile: { alignItems: 'center', borderRadius: 9, height: 32, justifyContent: 'center', width: 32 },
+  iconLetter: { fontSize: 14, fontFamily: typography.fontFamily.semi },
+  name: { flex: 1, fontSize: 14, fontFamily: typography.fontFamily.semi },
   overlay: { flex: 1, backgroundColor: '#00000066' },
   sheet: { borderTopLeftRadius: 24, borderTopRightRadius: 24, borderTopWidth: 1, gap: 16, padding: 24 },
   handle: { alignSelf: 'center', borderRadius: 999, height: 4, width: 54 },
-  sheetTitle: { fontSize: 20, fontWeight: '900' },
-  label: { fontSize: 14, fontWeight: '800' },
+  sheetTitle: { fontSize: 22, fontFamily: typography.fontFamily.serif, letterSpacing: -0.3 },
+  label: { fontSize: 13, fontFamily: typography.fontFamily.semi },
   typeRow: { flexDirection: 'row', gap: 10 },
-  typeChip: { alignItems: 'center', borderRadius: 10, borderWidth: 1.5, flex: 1, minHeight: 40, justifyContent: 'center' },
-  typeText: { fontSize: 13, fontWeight: '900' },
+  typeChip: { alignItems: 'center', borderRadius: 8, borderWidth: 1.5, flex: 1, minHeight: 40, justifyContent: 'center' },
+  typeText: { fontSize: 13, fontFamily: typography.fontFamily.semi },
   colorRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   swatch: { borderRadius: 999, borderWidth: 3, height: 34, width: 34 },
 });

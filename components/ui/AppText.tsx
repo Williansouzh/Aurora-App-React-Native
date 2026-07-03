@@ -1,4 +1,4 @@
-import { Text, TextProps, StyleSheet } from 'react-native';
+import { Text, TextProps } from 'react-native';
 import Colors from '@/constants/Colors';
 import { useColorScheme } from '@/components/useColorScheme';
 import { typography } from '@/theme/typography';
@@ -10,34 +10,51 @@ interface Props extends TextProps {
   muted?: boolean;
   variant?: Variant;
   weight?: Weight;
+  /** Newsreader — títulos, saudações e números-chave */
+  serif?: boolean;
 }
 
-const WEIGHT: Record<Weight, TextProps['style']> = {
-  regular: { fontWeight: '400' },
-  medium: { fontWeight: '500' },
-  semi: { fontWeight: '600' },
-  bold: { fontWeight: '700' },
+const SANS: Record<Weight, string> = {
+  regular: typography.fontFamily.sans,
+  medium: typography.fontFamily.medium,
+  semi: typography.fontFamily.semi,
+  bold: typography.fontFamily.bold,
 };
 
-export function AppText({ muted, variant = 'base', weight = 'regular', style, ...props }: Props) {
+const LINE: Record<Variant, number> = {
+  xs: 16,
+  sm: 19,
+  base: 22,
+  lg: 24,
+  xl: 27,
+  '2xl': 31,
+  '3xl': 37,
+};
+
+export function AppText({ muted, variant = 'base', weight = 'regular', serif, style, ...props }: Props) {
   const scheme = useColorScheme();
   const C = Colors[scheme];
+
+  // Serif usa no máximo peso 500 — o design pede Newsreader 400–500
+  const fontFamily = serif
+    ? weight === 'regular'
+      ? typography.fontFamily.serif
+      : typography.fontFamily.serifMedium
+    : SANS[weight];
 
   return (
     <Text
       style={[
-        styles.text,
-        { color: muted ? C.textSecondary : C.text, fontSize: typography.size[variant] },
-        WEIGHT[weight],
+        {
+          color: muted ? C.textSecondary : C.text,
+          fontSize: typography.size[variant],
+          lineHeight: LINE[variant],
+          fontFamily,
+        },
+        serif && { letterSpacing: typography.letterSpacing.display },
         style,
       ]}
       {...props}
     />
   );
 }
-
-const styles = StyleSheet.create({
-  text: {
-    lineHeight: 22,
-  },
-});
